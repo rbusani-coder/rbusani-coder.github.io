@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סימולטור מעבד רב-מחזורי</title>
+<meta name="claude:search" content="סימולטור אינטראקטיבי בעברית של מעבד MIPS רב-מחזורי. בוחרים פקודה (add, lw, sw, beq, j, addi, jal, lui) ומתקדמים פעימת שעון אחר פעימה. מוצגים מסלול הנתונים עם הקווים הפעילים, אותות הבקרה, מכונת המצבים, המיקרו-פעולות וערכי האוגרים. Multicycle MIPS datapath and FSM simulator.">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F4F6FA;--card:#fff;--ink:#1B2440;--mut:#5B6675;--line:#DDE3EC;--teal:#3B8C8F;--pink:#D9519A;--org:#E8590C;--blue:#1C54D4;--grn:#2B9348;--pur:#6F42C1;--c:#1C54D4}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Heebo,Arial,sans-serif}
+.en,code{font-family:"JetBrains Mono",Consolas,monospace;direction:ltr;unicode-bidi:isolate}
+#app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh;min-height:560px;gap:8px;padding:10px 12px;background:var(--bg)}
+button{font-family:inherit;cursor:pointer}
+@media (max-width:900px){#app{height:auto!important}.main{grid-template-columns:1fr!important}.dpw{min-height:70vw}.bot{flex-wrap:wrap}.strip{flex-basis:100%;order:3}.top .sub{display:none}#fsm{min-height:230px!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+.top{display:flex;align-items:center;gap:14px}
+.top h1{font-size:21px;margin:0;font-weight:800;color:#1B2FB8}
+.top .sub{color:var(--mut);font-size:13px;flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 13px;font-size:14px;font-weight:700;color:var(--ink)}
+.btn:hover{border-color:var(--teal)} .btn.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+.fs .top .sub{display:none}
+</style>
+<div class="top">
+  <h1>סימולטור מעבד רב-מחזורי <span class="en">MIPS32</span></h1>
+  <div class="sub">המעבד מהמצגת יחד עם התוספות מהתרגול: <span class="en">addi, jal, lui</span></div>
+  <button class="btn" id="bQuiz">מצב שאלה: כבוי</button>
+  <button class="btn" id="bFull">מסך מלא</button>
+</div>
+
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.grp{display:flex;gap:5px;align-items:center}
+.grp>span{font-size:12px;color:var(--mut);font-weight:700;margin-inline-end:2px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:700 13.5px "JetBrains Mono",monospace;color:var(--ink);direction:ltr}
+.chip.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.x{border-color:#EFC3DC}.chip.x.sel{background:var(--pink);border-color:var(--pink)}
+.chip small{font:500 11px Heebo,Arial;margin-inline-start:4px}
+</style>
+<div class="chips" id="chips"></div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(400px,1fr);gap:10px;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.dpw{position:relative;min-height:0;display:flex;padding:4px}
+#dp{width:100%;height:100%}
+.side{display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;min-height:0}
+.side .card{padding:8px 10px;min-height:0;overflow:auto}
+.full{grid-column:1/-1}
+.ttl{font-size:12px;font-weight:800;color:var(--mut);margin-bottom:4px}
+#now{border-inline-start:6px solid var(--c)}
+#now .st{font-weight:800;color:var(--c);font-size:17px}
+#now .asm{font:700 15px "JetBrains Mono",monospace;direction:ltr;unicode-bidi:isolate;background:#1B2440;color:#E7EEFF;border-radius:6px;padding:2px 9px;}
+#rtl{font:700 15px "JetBrains Mono",monospace;direction:ltr;text-align:left;color:var(--ink);margin:5px 0 3px;line-height:1.45}
+#exp{font-size:14.5px;line-height:1.45}
+#note{font-size:12.5px;color:var(--mut);margin-top:3px}
+.sig{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:3px 6px;direction:ltr}
+.sig div{display:flex;justify-content:space-between;font:500 12.5px "JetBrains Mono",monospace;padding:2px 7px;border-radius:6px;color:#9AA3B2;background:#F4F6FA}
+.sig div.on{background:var(--c);color:#fff;font-weight:700}
+#fsm{width:100%;flex:1;min-height:0}
+.fsmc{display:flex;flex-direction:column}
+.hd{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.vals{display:grid;grid-template-columns:1fr;gap:3px 8px;direction:ltr}
+.vals div{display:grid;grid-template-columns:minmax(52px,1fr) auto auto;gap:8px;font:500 11.5px "JetBrains Mono",monospace;padding:2px 7px;border-radius:6px;background:#F4F6FA}
+.vals div.hd{background:none;font-family:Heebo,Arial;color:var(--mut);font-size:11px}.vals div.hd span{min-width:74px;text-align:center}.vals div span:nth-child(2){color:#8A93A3}.vals div.ch span:nth-child(2){color:#fff;opacity:.8}
+.vals div b{color:var(--mut)} .vals div.ch{background:var(--c);color:#fff}.vals div.ch b{color:#fff}
+/* datapath */
+.w polyline,.w line{fill:none;stroke:#A3ACBA;stroke-width:1.3;stroke-linejoin:round}
+.w polygon{fill:#A3ACBA;stroke:none} .w circle{fill:#A3ACBA}
+.w.c polyline{stroke:#A9C4EE;stroke-width:.9} .w.c polygon{fill:#A9C4EE}
+.w.x polyline{stroke:#E6A9CC} .w.x polygon,.w.x circle{fill:#E6A9CC}
+.w.on polyline{stroke:var(--c);stroke-width:3.2;stroke-dasharray:9 4;animation:flow .7s linear infinite}
+.w.c.on polyline{stroke-width:2;stroke-dasharray:none;animation:none}
+.w.on polygon,.w.on circle{fill:var(--c)}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.w.sec polyline{stroke:#5B6675;stroke-width:2.2;stroke-dasharray:2 3}.w.sec polygon{fill:#5B6675}
+.k{fill:#fff;stroke:#5B6675;stroke-width:1.3}
+.k.sec{stroke:#5B6675;stroke-width:2.2;stroke-dasharray:3 2}
+.k.x{stroke:#D9519A;stroke-dasharray:3 2}
+.k.on{stroke:var(--c);stroke-width:2.6;fill:color-mix(in srgb,var(--c) 13%,#fff);stroke-dasharray:none}
+#dp text{font-family:Arial,Helvetica,sans-serif;fill:#3A455A;font-size:7px}
+#dp text.b{font-weight:700;font-size:8.6px;fill:#1B2440} #dp text.s{font-size:6.3px}
+#dp text.cl{fill:#6C93DA;font-size:6.9px} #dp text.cl.on{fill:var(--c);font-weight:700;font-size:8px}
+#dp text.s.sel{fill:var(--c);font-weight:700;font-size:8.6px}
+#dp text.xt{fill:#D9519A;font-weight:700;font-size:6.8px}
+#dp text.v{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:7.6px;fill:var(--c)}
+</style>
+<div class="main">
+  <div class="card dpw"><svg id="dp" viewBox="-2 -4 834 594" preserveAspectRatio="xMidYMid meet" direction="ltr"></svg></div>
+  <div class="side">
+    <div class="card full" id="now">
+      <div class="hd"><span class="st" id="stn"></span><span class="asm" id="asm"></span></div>
+      <div id="rtl"></div><div id="exp"></div><div id="note"></div>
+    </div>
+    <div class="card fsmc full"><div class="ttl">מכונת המצבים · אחרי המצב האחרון של כל פקודה חוזרים למצב 0</div><svg id="fsm" viewBox="0 0 444 290" direction="ltr"></svg></div>
+    <div class="card"><div class="ttl">אותות הבקרה בפעימה הזאת</div><div class="sig" id="sig"></div><div class="ttl" style="margin-top:5px;font-weight:500">הסימן <span class="en">X</span>: בחירה שאינה משנה בפעימה הזאת. <span class="en">RegDst</span> ו-<span class="en">MemtoReg</span> ברוחב 2 סיביות בגלל <span class="en">jal</span> ו-<span class="en">lui</span>.</div></div>
+    <div class="card"><div class="ttl">ערכים בתחילת הפעימה ובסופה (מה שהשתנה מודגש)</div><div class="vals" id="vals"></div><div class="ttl" style="margin-top:5px;font-weight:500"><span class="en">0xXXXXXXXX</span> הוא ערך נתונים לא ידוע. <span class="en">A</span> ו-<span class="en">B</span> נטענים בכל פעימה, אבל כל עוד <span class="en">IR</span> קבוע הם מקבלים שוב את אותם ערכים.</div></div>
+  </div>
+</div>
+
+<style>
+.bot{display:flex;align-items:stretch;gap:10px}
+.ctl{display:flex;gap:6px;align-items:center}
+.strip{flex:1;display:flex;gap:5px;direction:ltr;min-width:0}
+.cy{flex:1;min-width:0;border:1.5px solid var(--line);background:#fff;border-radius:9px;padding:2px 6px 4px;text-align:center;cursor:pointer;opacity:.55}
+.cy svg{display:block;width:100%;height:13px} .cy polyline{fill:none;stroke:#9AA3B2;stroke-width:2;vector-effect:non-scaling-stroke}
+.cy .n{font-size:11px;color:var(--mut)} .cy .s{font:700 12.5px "JetBrains Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cy.done{opacity:1}.cy.cur{opacity:1;border-color:var(--k);background:var(--k);color:#fff}.cy.cur .n{color:#fff}.cy.cur polyline{stroke:#fff}
+.foot{font-size:11px;color:var(--mut);align-self:center;white-space:nowrap}
+</style>
+<div class="bot">
+  <div class="ctl">
+    <button class="btn" id="bReset">התחלה</button>
+    <button class="btn" id="bPrev">→ פעימה קודמת</button>
+    <button class="btn pri" id="bNext">פעימה הבאה ←</button>
+    <button class="btn" id="bPlay">הרצה</button>
+    <button class="btn" id="bSpd" title="מהירות ההרצה">מהירות: רגילה</button>
+  </div>
+  <div class="strip" id="strip"></div>
+  <div class="foot">© רם בוסני 2027</div>
+</div>
+</div>
+
+<script>
+const NS='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id);
+const el=(p,tag,at={},txt)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e};
+const L=s=>`<span class="en">${s}</span>`;
+const hex=v=>v==null?'0xXXXXXXXX':'0x'+(v>>>0).toString(16).toUpperCase().padStart(8,'0');
+
+/* ---------- states ---------- */
+const COL={0:'#E8590C',1:'#6F42C1',2:'#1C54D4',3:'#2B9348',4:'#D9519A',5:'#2B9348',6:'#1C54D4',7:'#D9519A',8:'#1C54D4',9:'#1C54D4',10:'#D9519A',11:'#D9519A',12:'#D9519A'};
+const NAME={0:'Fetch',1:'Decode',2:'MemAdr',3:'Mem read',4:'Write-back',5:'Mem write',6:'Execution',7:'R completion',8:'Branch',9:'Jump',10:'addi WB',11:'jal',12:'lui'};
+const SIGS=['PCWrite','PCWriteCond','IorD','MemRead','MemWrite','IRWrite','MemtoReg','PCSource','ALUOp','ALUSrcB','ALUSrcA','RegWrite','RegDst'];
+const EN=['PCWrite','PCWriteCond','MemRead','MemWrite','IRWrite','RegWrite'];
+const CT={
+ 0:{MemRead:'1',IRWrite:'1',PCWrite:'1',IorD:'0',ALUSrcA:'0',ALUSrcB:'01',ALUOp:'00',PCSource:'00'},
+ 1:{ALUSrcA:'0',ALUSrcB:'11',ALUOp:'00'},
+ 2:{ALUSrcA:'1',ALUSrcB:'10',ALUOp:'00'},
+ 3:{MemRead:'1',IorD:'1'},
+ 4:{RegWrite:'1',MemtoReg:'01',RegDst:'00'},
+ 5:{MemWrite:'1',IorD:'1'},
+ 6:{ALUSrcA:'1',ALUSrcB:'00',ALUOp:'10'},
+ 7:{RegWrite:'1',MemtoReg:'00',RegDst:'01'},
+ 8:{PCWriteCond:'1',ALUSrcA:'1',ALUSrcB:'00',ALUOp:'01',PCSource:'01'},
+ 9:{PCWrite:'1',PCSource:'10'},
+ 10:{RegWrite:'1',MemtoReg:'00',RegDst:'00'},
+ 11:{PCWrite:'1',PCSource:'10',RegWrite:'1',RegDst:'10',MemtoReg:'10'},
+ 12:{RegWrite:'1',RegDst:'00',MemtoReg:'11'}};
+
+/* ---------- instructions ---------- */
+const R=(rs,rt,rd,f)=>((rs<<21)|(rt<<16)|(rd<<11)|f)>>>0, I=(op,rs,rt,imm)=>(((op<<26)>>>0)+((rs<<21)|(rt<<16)|(imm&0xFFFF)))>>>0, J=(op,t)=>(((op<<26)>>>0)+(t>>>2))>>>0;
+const T0=8,T1=9,T2=10,RA=31, RN={8:'$t0',9:'$t1',10:'$t2',31:'$ra'};
+const mkR=(n,f,fn,sym,a=7,b=5)=>({id:n,g:0,asm:`${n} $t0, $t1, $t2`,path:[0,1,6,7],ir:R(T1,T2,T0,f),reg:{9:a,10:b,8:0},alu:fn,sym});
+const INS=[
+ mkR('add',0x20,(a,b)=>a+b,'+'),mkR('sub',0x22,(a,b)=>a-b,'-'),mkR('and',0x24,(a,b)=>a&b,'&'),mkR('or',0x25,(a,b)=>a|b,'|'),mkR('slt',0x2A,(a,b)=>((a|0)<(b|0)?1:0),'<',3,9),
+ {id:'lw',g:0,asm:'lw $t0, 8($t1)',path:[0,1,2,3,4],ir:I(0x23,T1,T0,8),reg:{9:0x10010000,8:0},mem:{0x10010008:0x2A}},
+ {id:'sw',g:0,asm:'sw $t0, 8($t1)',path:[0,1,2,5],ir:I(0x2B,T1,T0,8),reg:{9:0x10010000,8:0x2A},mem:{0x10010008:0}},
+ {id:'beq',tag:'שווים',g:0,asm:'beq $t1, $t2, L',path:[0,1,8],ir:I(4,T1,T2,3),reg:{9:7,10:7}},
+ {id:'beq',tag:'שונים',g:0,asm:'beq $t1, $t2, L',path:[0,1,8],ir:I(4,T1,T2,3),reg:{9:7,10:5}},
+ {id:'j',g:0,asm:'j 0x00400040',path:[0,1,9],ir:J(2,0x00400040),reg:{}},
+ {id:'addi',g:1,asm:'addi $t0, $t1, -4',path:[0,1,2,10],ir:I(8,T1,T0,-4),reg:{9:10,8:0}},
+ {id:'jal',g:1,asm:'jal 0x00400100',path:[0,1,11],ir:J(3,0x00400100),reg:{31:0}},
+ {id:'lui',g:1,asm:'lui $t0, 0x1001',path:[0,1,12],ir:I(0xF,0,T0,0x1001),reg:{8:0}}
+];
+const GN=['מהמצגת','מהתרגול','תרגיל הצוות'];
+
+/* ---------- simulation ---------- */
+const sx=v=>(v<<16)>>16;
+function run(ins){
+  let s={PC:0x00400000,IR:null,A:null,B:null,ALUOut:null,MDR:null,reg:{...ins.reg},mem:{...(ins.mem||{})}};
+  const out=[]; const snap=()=>JSON.parse(JSON.stringify(s));
+  out.push({s:snap(),ch:[]});
+  for(const st of ins.path){
+    const p=snap(); const ir=ins.ir, rs=(ir>>>21)&31, rt=(ir>>>16)&31, rd=(ir>>>11)&31, imm=sx(ir&0xFFFF), jt=((p.PC&0xF0000000)|((ir&0x3FFFFFF)<<2))>>>0;
+    const ch=[]; let ex='', alu=null;
+    const W=(k,v)=>{s[k]=v>>>0;ch.push(k)}, WR=(r,v)=>{s.reg[r]=v>>>0;ch.push(RN[r])}, a=L;
+    switch(st){
+     case 0: W('IR',ir); alu=p.PC+4; W('PC',alu); ex=`מביאים את הפקודה מהזיכרון, מהכתובת שב-${a('PC')}, אל ${a('IR')}. במקביל ה-${a('ALU')} מחשב ${a('PC + 4 = '+hex(alu))} והתוצאה נכתבת ל-${a('PC')}. ל-${a('MDR')} ול-${a('ALUOut')} אין קו מאפשר כתיבה, ולכן הם נטענים בכל פעימה: ${a('MDR')} מקבל את המילה שנקראה (אותו ערך כמו ${a('IR')}), ו-${a('ALUOut')} מקבל את ${a('PC + 4')}. הפקודה לא משתמשת בשני הערכים האלה.`; break;
+     case 1: W('A',p.reg[rs]||0); W('B',p.reg[rt]||0); alu=p.PC+(imm<<2); W('ALUOut',alu); ex=`קוראים את ${a('Reg[rs]')} ל-${a('A')} ואת ${a('Reg[rt]')} ל-${a('B')}. ה-${a('ALU')} מחשב מראש כתובת קפיצה אפשרית, ${a(hex(alu))}, למקרה שהפקודה היא ${a('beq')}. יחידת הבקרה מפענחת את ${a('Op')} ובוחרת את המצב הבא.`; break;
+     case 2: alu=p.A+imm; W('ALUOut',alu); ex=ins.id=='addi'?`ה-${a('ALU')} מחבר את ${a('A')} עם הקבוע המורחב: ${a((p.A|0)+' + ('+imm+') = '+(alu|0))}. זה אותו מצב שמשמש את ${a('lw')} ו-${a('sw')}.`:`ה-${a('ALU')} מחשב את כתובת הזיכרון: ${a('A + SE(imm) = '+hex(alu))}.`; break;
+     case 3: W('MDR',p.mem[p.ALUOut]||0); ex=`קוראים מהזיכרון את המילה שבכתובת ${a('ALUOut = '+hex(p.ALUOut))} אל ${a('MDR')}.`; break;
+     case 4: WR(rt,p.MDR); ex=`כותבים את ${a('MDR')} לאוגר ${a(RN[rt])} (השדה ${a('rt')}). הפקודה הסתיימה, וחוזרים למצב 0.`; break;
+     case 5: s.mem[p.ALUOut]=p.B; ch.push('Mem'); ex=`כותבים את ${a('B')} לזיכרון, לכתובת ${a('ALUOut = '+hex(p.ALUOut))}. הפקודה הסתיימה, וחוזרים למצב 0.`; break;
+     case 6: alu=ins.alu(p.A,p.B); W('ALUOut',alu); ex=`ה-${a('ALU')} מבצע את הפעולה לפי השדה ${a('funct')}: ${a((p.A|0)+' '+ins.sym+' '+(p.B|0)+' = '+(alu|0))}.`; break;
+     case 7: WR(rd,p.ALUOut); ex=`כותבים את ${a('ALUOut')} לאוגר ${a(RN[rd])} (השדה ${a('rd')}). הפקודה הסתיימה, וחוזרים למצב 0.`; break;
+     case 8: {const z=p.A===p.B, zi=z?1:0; alu=p.A-p.B; if(z)W('PC',p.ALUOut); ex=`ה-${a('ALU')} מחסר ${a('A - B')} ובודק את ${a('Zero')}. תנאי הכתיבה ל-${a('PC')}: ${a('PCWrite OR (PCWriteCond AND Zero) = 0 OR (1 AND '+zi+') = '+zi)}. `+(z?`האוגרים שווים, ולכן היעד שחושב בפעימה הקודמת, ${a('ALUOut = '+hex(p.ALUOut))}, נכתב ל-${a('PC')}.`:`האוגרים שונים: היעד מחושב ונבחר במרבב, אבל אין הרשאת כתיבה, ולכן נשאר ${a('PC = '+hex(p.PC))}.`)+` באותה חזית שעון ${a('ALUOut')} עצמו נטען בתוצאת החיסור, ${a('A - B = '+(alu|0))}.`; s._z=zi; break;}
+     case 9: W('PC',jt); ex=`כתובת הקפיצה נבנית מ-4 הסיביות העליונות של ${a('PC')} ומ-${a('IR[25:0]')} מוזז שמאלה ב-2, ונכתבת ל-${a('PC')}: ${a(hex(jt))}.`; break;
+     case 10: WR(rt,p.ALUOut); ex=`כותבים את ${a('ALUOut')} לאוגר ${a(RN[rt])} (השדה ${a('rt')}). אין כאן גישה לזיכרון, ולכן הפקודה מסתיימת אחרי 4 פעימות.`; break;
+     case 11: WR(RA,p.PC); W('PC',jt); ex=`באותה פעימה: כתובת החזרה, ${a('PC = '+hex(p.PC))}, נכתבת ל-${a('$ra')} דרך כניסה 2 של ${a('MemtoReg')} וכניסה 2 של ${a('RegDst')}, וכתובת הקפיצה נכתבת ל-${a('PC')}. בדגם הזה אין ${a('delay slot')}, ולכן כתובת החזרה היא ${a('PC + 4')}. ב-${a('MIPS')} עם ${a('delay slot')} היא הייתה ${a('PC + 8')}.`; break;
+     case 12: WR(rt,(ir&0xFFFF)<<16); ex=`${a('IR[15:0]')} מוזז שמאלה ב-16 ונכתב לאוגר ${a(RN[rt])} דרך כניסה 3 של ${a('MemtoReg')}. ה-${a('ALU')} לא משתתף. הפקודה מסתיימת ב-3 פעימות, לעומת 4 ב-${a('addi')} ו-5 ב-${a('lw')}.`; break;
+    }
+    if(st===0){s.MDR=ir;ch.push('MDR')}else if(st!==3)s.MDR=null;
+    if(st===0){s.ALUOut=alu>>>0;ch.push('ALUOut')}else if(st===8){s.ALUOut=alu>>>0;ch.push('ALUOut')}else if(![1,2,6].includes(st))s.ALUOut=null;
+    out.push({st,s:snap(),ch,ex,alu:alu==null?null:alu>>>0,z:s._z});
+  }
+  return out;
+}
+const RTLT={0:['IR <= Mem[PC]','PC <= PC + 4'],1:['A <= Reg[rs];  B <= Reg[rt]','ALUOut <= PC + (SE(imm) << 2)'],2:['ALUOut <= A + SE(imm)'],3:['MDR <= Mem[ALUOut]'],4:['Reg[rt] <= MDR'],5:['Mem[ALUOut] <= B'],6:['ALUOut <= A op B'],7:['Reg[rd] <= ALUOut'],8:['if (A == B) PC <= ALUOut'],9:['PC <= {PC[31:28], IR[25:0], 00}'],10:['Reg[rt] <= ALUOut'],11:['Reg[31] <= PC','PC <= {PC[31:28], IR[25:0], 00}'],12:['Reg[rt] <= IR[15:0] << 16']};
+
+/* ---------- datapath drawing ---------- */
+const dp=$('dp'); const items=[]; // {el,states}
+const reg=(e,st)=>{items.push({e,st});return e};
+const ALU=[0,1,2,6,8], RW=[4,7,10,11,12], XJ=[9,11];
+function wire(pts,st,kind='d',arrow=true,dot=null){
+  const g=el(dp,'g',{class:'w'+(kind=='c'?' c':kind=='x'?' x':'')});
+  el(g,'polyline',{points:pts.map(p=>p.join(',')).join(' ')});
+  if(arrow){const [x1,y1]=pts[pts.length-2],[x2,y2]=pts[pts.length-1];const d=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/d,uy=(y2-y1)/d,s=kind=='c'?4:5.2;
+    el(g,'polygon',{points:`${x2},${y2} ${x2-ux*s-uy*s*.45},${y2-uy*s+ux*s*.45} ${x2-ux*s+uy*s*.45},${y2-uy*s-ux*s*.45}`});}
+  if(dot)el(g,'circle',{cx:dot[0],cy:dot[1],r:2.3});
+  return reg(g,st);
+}
+const D=[ // pts, states, arrow, dot
+ [[[45,269],[52,269]],[0,1,9,11],0],
+ [[[52,269],[62,269]],[0]],
+ [[[52,269],[52,200],[500,200]],[0,1,9,11],0,[52,269]],
+ [[[500,200],[500,278],[535,278]],[0,1]],
+ [[[500,200],[715,200],[715,232]],XJ,0,[500,200]],
+ [[[85,292],[102,292]],[0,3,5]],
+ [[[172,330],[198,330]],[0]],
+ [[[182,330],[182,487],[204,487]],[3],1,[182,330],[0]],
+ [[[240,228],[240,214],[395,214],[395,152]],[1]],
+ [[[260,232],[592,232]],XJ],
+ [[[260,286],[382,286]],[1]],
+ [[[260,316],[330,316]],[1,4,10,12],0],
+ [[[330,316],[382,316]],[1]],
+ [[[330,316],[330,334],[345,334]],[4,10,12],1,[330,316]],
+ [[[260,388],[300,388],[300,352],[345,352]],[7]],
+ [[[260,420],[292,420],[292,436]],[1,2,6,12],0],
+ [[[292,436],[292,480]],[1,2,6],0],
+ [[[292,480],[386,480]],[1,2]],
+ [[[292,480],[292,555],[575,555],[575,470],[590,470]],[6],1,[292,480]],
+ [[[368,362],[382,362]],RW],
+ [[[369,440],[377,440],[377,396],[382,396]],RW],
+ [[[258,487],[312,487],[312,431],[346,431]],[4]],
+ [[[488,297],[506,297]],[1]],[[[488,374],[506,374]],[1]],
+ [[[522,297],[535,297]],[2,6,8]],
+ [[[522,374],[556,374]],[6,8]],
+ [[[526,374],[526,565],[94,565],[94,396],[102,396]],[5],1,[526,374]],
+ [[[548,392],[556,392]],[0]],
+ [[[436,480],[455,480]],[1,2],0],[[[455,480],[477,480]],[1]],
+ [[[455,480],[455,452],[498,452],[498,410],[556,410]],[2],1,[455,480]],
+ [[[516,480],[538,480],[538,428],[556,428]],[1]],
+ [[[560,298],[600,298]],ALU],[[[590,401],[600,401]],ALU],
+ [[[685,356],[692,356]],[0,1,2,6],0,null,[8]],[[[692,356],[700,356]],[1,2,6],1,null,[0,8]],
+ [[[692,356],[692,182],[770,182]],[0],1,[692,356]],
+ [[[685,332],[735,332],[735,11],[262,11],[262,32],[245,32]],[8],0],
+ [[[750,357],[760,357]],[3,5,7,8,10],0],
+ [[[760,357],[760,207],[770,207]],[8],1,[760,357]],
+ [[[760,357],[760,575],[302,575]],[3,5,7,10],0],
+ [[[302,575],[55,575],[55,312],[62,312]],[3,5]],
+ [[[302,575],[302,416],[346,416]],[7,10],1,[302,575]],
+ [[[632,232],[770,232]],XJ,1,[715,232]],
+ [[[808,207],[820,207],[820,3],[5,3],[5,269],[17,269]],[0,8,9,11]],
+ [[[216,38],[200,38],[200,44],[183,44]],[8],0],
+ [[[150,50],[31,50],[31,233]],[0,8,9,11]]
+];
+D.forEach(([p,s,a=1,d,s2])=>{const g=wire(p,s,'d',!!a,d);if(s2)items[items.length-1].s2=s2;if((p[0][0]==216&&p[0][1]==38)||(p[0][0]==150&&p[0][1]==50))items[items.length-1].bt=1});
+// extension data wires
+wire([[338,370],[345,370]],[11],'x');
+wire([[31,305],[31,446],[346,446]],[11],'x');
+wire([[292,436],[145,436],[145,511]],[12],'x',true,[292,436]);
+wire([[190,525],[332,525],[332,461],[346,461]],[12],'x');
+// control wires + labels
+const xl=y=>400-45*Math.sqrt(Math.max(0,1-((y-87)/65)**2)), xr=y=>400+45*Math.sqrt(Math.max(0,1-((y-87)/65)**2));
+const clab={};
+const CL=[['PCWriteCond',44,[[245,44]],[8]],['PCWrite',56,[[183,56]],[0,9,11]],['IorD',68,[[73,68],[73,262]],[0,3,5]],['MemtoReg',80,[[87,80],[87,545],[357,545],[357,471]],RW],
+ ['MemRead',92,[[125,92],[125,278]],[0,3]],['MemWrite',104,[[150,104],[150,278]],[5]],['IRWrite',116,[[229,116],[229,228]],[0]],['RegDst',128,[[356,128],[356,327]],RW]];
+CL.forEach(([n,y,r,s])=>{wire([[xl(y),y],...r],s,'c',r.length>1);clab[n]=reg(el(dp,'text',{x:xl(y)-3,y:y-2.5,'text-anchor':'end',class:'cl'},n),s)});
+const CR=[['PCSource',44,[[789,44],[789,167]],[0,8,9,11]],['ALUOp',56,[[814,56],[814,540],[617,540],[617,500]],ALU],['ALUSrcB',68,[[573,68],[573,368]],ALU],['ALUSrcA',80,[[547,80],[547,271]],ALU],['RegWrite',112,[[450,112],[450,265]],RW]];
+CR.forEach(([n,y,r,s])=>{wire([[xr(y),y],...r],s,'c');clab[n]=reg(el(dp,'text',n=='RegWrite'?{x:453,y:136,class:'cl'}:{x:xr(y)+3,y:y-2.5,class:'cl'},n),s)});
+wire([[617,440],[617,408]],ALU,'c');
+// components
+const T=(x,y,t,c='',anc='middle')=>{const e=el(dp,'text',{x,y,'text-anchor':anc,class:c});String(t).split('\n').forEach((l,i)=>el(e,'tspan',{x,dy:i?'1.05em':0},l));return e};
+const box=(x0,y0,x1,y1,st,x)=>reg(el(dp,'rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,class:'k'+(x?' x':'')}),st);
+const ell=(x0,y0,x1,y1,st)=>reg(el(dp,'ellipse',{cx:(x0+x1)/2,cy:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,class:'k'}),st);
+const muxN=[];
+const mux=(x0,y0,x1,y1,d,ins,st,nm)=>{reg(el(dp,'polygon',{points:`${x0},${y0} ${x1},${y0+d} ${x1},${y1-d} ${x0},${y1}`,class:'k'}),st);ins.forEach(([n,y])=>muxN.push([nm,n,T(x0+6,y+2.4,n,'s')]))};
+reg(el(dp,'path',{d:'M245,24 L230,24 A14,14 0 0 0 230,52 L245,52 Z',class:'k'}),[8]); T(232,40,'AND','s');
+reg(el(dp,'path',{d:'M185,36 Q165,36 150,50 Q165,64 185,64 Q175,50 185,36 Z',class:'k'}),[0,8,9,11]); items[items.length-1].bt=1; T(170,52,'OR','s');
+const ce=el(dp,'ellipse',{cx:400,cy:87,rx:45,ry:65,class:'k'}); ce.style.fill='#EEF2F8'; const cst=T(400,84,'Control','b'); const cst2=T(400,97,'','v'); T(400,134,'Op\n[31–26]','s');
+box(17,233,45,305,[0,8,9,11]); items[items.length-1].bt=1; T(31,272,'PC','b');
+mux(62,258,85,325,8,[[0,269],[1,312]],[0,3,5],'IorD');
+box(102,278,172,416,[0,3,5]); T(137,346,'Memory','b'); T(137,358,'MemData'); T(106,294,'Address','s','start'); T(106,394,'Write\ndata','s','start');
+box(198,228,260,428,[0,1,2,4,6,7,9,10,11,12]); T(229,328,'Instruction\nregister','b');
+box(204,461,258,513,[3,4]); items[items.length-1].s2=[0]; T(231,480,'Memory\ndata\nregister','b').setAttribute('style','font-size:7.4px');
+mux(345,324,368,386,8,[[0,334],[1,352],[2,370]],RW,'RegDst');
+mux(346,405,369,474,8,[[0,416],[1,431],[2,446],[3,461]],RW,'MemtoReg');
+mux(535,266,560,330,10,[[0,278],[1,298]],ALU,'ALUSrcA');
+mux(556,362,590,440,14,[[0,374],[1,392],[2,410],[3,428]],ALU,'ALUSrcB');
+mux(770,162,808,252,12,[[0,182],[1,207],[2,232]],[0,8,9,11],'PCSource');
+box(532,385,548,399,[0]); T(540,394.5,'4','b');
+box(382,265,488,412,[1,...RW]); T(435,343,'Registers','b');
+[['Read\nregister 1',284],['Read\nregister 2',314],['Write\nregister',360],['Write\ndata',393]].forEach(([t,y])=>T(386,y,t,'s','start'));
+T(484,295,'Read\ndata 1','s','end'); T(484,372,'Read\ndata 2','s','end');
+box(506,286,522,308,[1,2,6,8]); T(514,300,'A','b'); box(506,363,522,385,[1,5,6,8]); T(514,377,'B','b');
+reg(el(dp,'polygon',{points:'600,282 685,320 685,376 600,414 600,364 614,348 600,332',class:'k'}),ALU); T(634,351,'ALU','b'); T(681,334,'Zero','s','end'); T(681,355,'ALU\nresult','s','end');
+box(700,342,750,372,[1,2,3,5,6,7,8,10]); items[items.length-1].s2=[0]; T(725,360,'ALUOut','b');
+ell(386,442,436,518,[1,2]); T(411,478,'Sign-\nextend','b'); T(372,476,'16','s'); T(446,476,'32','s');
+ell(477,458,516,502,[1]); T(496.5,478,'Shift\nleft 2','b').setAttribute('style','font-size:7.4px');
+ell(592,212,632,252,XJ); T(612,230,'Shift\nleft 2','b').setAttribute('style','font-size:7.4px'); T(580,228,'26','s'); T(646,228,'28','s'); T(668,196,'PC [31–28]','s');
+ell(590,440,645,500,ALU); T(617.5,468,'ALU\ncontrol','b');
+// extension components
+box(318,363,338,377,[11],1); T(328,372.5,'31','xt');
+box(100,511,190,539,[12],1); T(145,527.5,'Shift left 16 (lui)','xt');
+T(186,443,'PC (jal)','xt','start');
+// field labels
+T(284,282,'[25–21] rs','s'); T(284,312,'[20–16] rt','s'); T(279,384,'[15–11] rd','s'); T(276,416,'[15–0]','s'); T(420,228,'Instruction [25–0]','s'); T(430,563,'Instruction [5–0]','s'); T(318,210,'Instruction [31–26]','s');
+// live value labels
+const vIR=T(229,352,'','v'), vMDR=T(231,457,'','v'), vAO=T(725,383,'','v');
+const vALU=T(637,366,'','v'), vZ=T(712,328,'','v','start');
+
+/* ---------- FSM ---------- */
+const fsm=$('fsm');
+const NP={0:[230,24,'Fetch'],1:[230,76,'Decode'],2:[84,138,'MemAdr'],6:[210,138,'Exec'],8:[268,138,'Branch'],9:[322,138,'Jump'],11:[372,138,'jal'],12:[421,138,'lui'],3:[36,202,'Read'],5:[92,202,'Write'],10:[150,202,'addi'],7:[210,202,'R-WB'],4:[36,266,'lw-WB']};
+const ED=[[0,1],[1,2,'lw sw addi'],[1,6,'R'],[1,8,'beq'],[1,9,'j'],[1,11,'jal'],[1,12,'lui'],[2,3,'lw'],[2,5,'sw'],[2,10,'addi'],[6,7],[3,4]];
+const fe={}, fn={};
+ED.forEach(([a,b,lab])=>{const [x1,y1]=NP[a],[x2,y2]=NP[b],d=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/d,uy=(y2-y1)/d,r=20;
+  const g=el(fsm,'g'); const ax=x2-ux*r,ay=y2-uy*r;
+  el(g,'line',{x1:x1+ux*r,y1:y1+uy*r,x2:ax,y2:ay,stroke:'#B4BCC8','stroke-width':1.4});
+  el(g,'polygon',{points:`${ax},${ay} ${ax-ux*6-uy*3},${ay-uy*6+ux*3} ${ax-ux*6+uy*3},${ay-uy*6-ux*3}`,fill:'#B4BCC8'});
+  if(lab){const t=el(fsm,'text',{x:x1+(x2-x1)*.66+(b==2?-34:b==13||b==5?4:b==10?16:5),y:y1+(y2-y1)*.66+(b==2?-9:0),'font-size':9.5,fill:'#5B6675','font-family':'JetBrains Mono,monospace'},lab)}
+  fe[a+'-'+b]=g;});
+for(const k in NP){const [x,y,n]=NP[k];const g=el(fsm,'g');const c=el(g,'circle',{cx:x,cy:y,r:20,fill:'#fff',stroke:COL[k],'stroke-width':2});
+  const t1=el(g,'text',{x,y:y+1,'text-anchor':'middle','font-size':14,'font-weight':800,fill:COL[k],'font-family':'Heebo,Arial'},k);
+  const t2=el(g,'text',{x,y:y+11,'text-anchor':'middle','font-size':7.6,fill:COL[k],'font-family':'JetBrains Mono,monospace','font-weight':700},n);fn[k]={g,c,t1,t2}}
+
+
+/* ---------- UI ---------- */
+let cur=0, trace=run(INS[0]), cyc=0, timer=null, quiz=false, rev=false, lastKey='';
+const chips=$('chips');
+[0,1].forEach(g=>{const d=document.createElement('div');d.className='grp';d.innerHTML=`<span>${GN[g]}:</span>`;
+  INS.forEach((ins,i)=>{if(ins.g!=g)return;const b=document.createElement('button');b.className='chip'+(g?' x':'');b.innerHTML=ins.id+(ins.tag?`<small>${ins.tag}</small>`:'');b.onclick=()=>pick(i);ins.btn=b;d.appendChild(b)});chips.appendChild(d)});
+function pick(i){stop();cur=i;trace=run(INS[i]);cyc=1;INS.forEach((x,k)=>x.btn.classList.toggle('sel',k==i));
+  const strip=$('strip');strip.innerHTML='';INS[i].path.forEach((st,k)=>{const d=document.createElement('div');d.className='cy';d.style.setProperty('--k',COL[st]);
+    d.innerHTML=`<svg viewBox="0 0 100 16" preserveAspectRatio="none"><polyline points="0,14 0,2 50,2 50,14 100,14"/></svg><div class="n">פעימה ${k+1}</div><div class="s">${st} · ${NAME[st]}</div>`;d.onclick=()=>{stop();cyc=k+1;draw()};strip.appendChild(d)});
+  draw();}
+function draw(){
+  const ins=INS[cur], t=trace[cyc], st=t.st, c=COL[st], prev=trace[cyc-1].s;
+  const key=cur+':'+cyc; if(key!=lastKey){rev=false;lastKey=key} const hide=quiz&&!rev;
+  $('app').style.setProperty('--c',c);
+  items.forEach(({e,st:s,bt,s2})=>{e.classList.toggle('on',!hide&&s.includes(st)&&!(bt&&st==8&&!t.z));e.classList.toggle('sec',!hide&&!!s2&&s2.includes(st))});
+  muxN.forEach(([n,i,e])=>e.classList.toggle('sel',!hide&&CT[st][n]!=null&&parseInt(CT[st][n],2)==i));
+  vIR.textContent=hide?(prev.IR!=null?hex(prev.IR):''):hex(t.s.IR); vMDR.textContent=hide?'':st==4?hex(prev.MDR):t.s.MDR!=null?hex(t.s.MDR):''; vAO.textContent=hide?'':[3,5,7,8,10].includes(st)?hex(prev.ALUOut):t.s.ALUOut!=null?hex(t.s.ALUOut):'';
+  for(const n in clab){const on=!hide&&CT[st][n]!=null;clab[n].textContent=on?n+'='+CT[st][n]:n}
+  cst2.textContent='state '+st;
+  vALU.textContent=!hide&&t.alu!=null?(t.alu>0xFFFF?hex(t.alu):String(t.alu|0)):'';
+  vZ.textContent=!hide&&st==8?'Zero='+t.z:'';
+  $('stn').textContent=`פעימה ${cyc} מתוך ${ins.path.length} · מצב ${st}: ${NAME[st]}`;
+  $('asm').textContent=ins.asm;
+  $('rtl').innerHTML=hide?'':RTLT[st].join('<br>');
+  $('exp').innerHTML=hide?'מה קורה בפעימה הזאת? אילו אותות בקרה פעילים, ומה ייכתב בסופה? <button class="btn pri" id="bRev" style="padding:3px 12px;margin-inline-start:8px">חשוף תשובה</button>':t.ex;
+  if(hide)$('bRev').onclick=()=>{rev=true;draw()};
+  $('note').textContent=!hide&&[0,8].includes(st)?'קו אפור מקווקו בתרשים: קליטה נלווית. האוגר נטען, אבל הפקודה לא משתמשת בערך הזה.':'';
+  $('sig').innerHTML=SIGS.map(n=>{const v=CT[st][n];return `<div class="${!hide&&v!=null?'on':''}"><span>${n}</span><span>${hide?'?':v!=null?v:(EN.includes(n)?'0':'X')}</span></div>`}).join('');
+  // fsm
+  for(const k in fn){const f=fn[k],on=k==st,inp=ins.path.includes(+k);f.c.setAttribute('fill',on?COL[k]:'#fff');f.c.setAttribute('stroke-width',on?3.5:inp?2.6:1.2);f.g.setAttribute('opacity',inp?1:.38);f.t1.setAttribute('fill',on?'#fff':COL[k]);f.t2.setAttribute('fill',on?'#fff':COL[k])}
+  for(const k in fe){const [a,b]=k.split('-').map(Number);const idx=ins.path.indexOf(b);const inp=idx>0&&ins.path[idx-1]==a;const done=inp&&idx<=cyc-1;
+    const col=done?COL[b]:inp?'#5B6675':'#D5DAE2';fe[k].firstChild.setAttribute('stroke',col);fe[k].firstChild.setAttribute('stroke-width',done?3:1.4);fe[k].lastChild.setAttribute('fill',col)}
+  // values
+  const s=t.s, rows=['PC','IR','MDR','A','B','ALUOut'].map(k=>[k,hex(prev[k]),hex(s[k])]);
+  Object.keys(ins.reg).forEach(r=>rows.push([RN[r],hex(prev.reg[r]),hex(s.reg[r])]));
+  Object.keys(s.mem).forEach(a=>rows.push(['Mem['+hex(+a).slice(2)+']',hex(prev.mem[a]),hex(s.mem[a]),'Mem']));
+  $('vals').innerHTML='<div class="hd"><b></b><span>תחילה</span><span>סוף</span></div>'+rows.map(([k,b,v,key])=>`<div class="${!hide&&t.ch.includes(key||k)?'ch':''}"><b>${k}</b><span>${b}</span><span>${hide?'?':v}</span></div>`).join('');
+  [...$('strip').children].forEach((d,k)=>{d.classList.toggle('cur',k==cyc-1);d.classList.toggle('done',k<cyc-1)});
+  $('bPrev').disabled=cyc<=1; $('bNext').disabled=cyc>=ins.path.length;
+}
+function next(){if(cyc<INS[cur].path.length){cyc++;draw();return true}return false}
+function stop(){if(timer){clearInterval(timer);timer=null;$('bPlay').textContent='הרצה'}}
+$('bNext').onclick=()=>{stop();next()}; $('bPrev').onclick=()=>{stop();if(cyc>1){cyc--;draw()}}; $('bReset').onclick=()=>{stop();cyc=1;draw()};
+$('bPlay').onclick=()=>{if(timer){stop();return}if(cyc>=INS[cur].path.length)cyc=1,draw();$('bPlay').textContent='עצירה';timer=setInterval(()=>{if(!next())stop()},SPD[spd][1])};
+$('bQuiz').onclick=()=>{quiz=!quiz;rev=false;$('bQuiz').textContent='מצב שאלה: '+(quiz?'פעיל':'כבוי');$('bQuiz').classList.toggle('pri',quiz);draw()};
+const SPD=[['איטית',3000],['רגילה',1800],['מהירה',900]];let spd=1;$('bSpd').onclick=()=>{spd=(spd+1)%3;$('bSpd').textContent='מהירות: '+SPD[spd][0];if(timer){stop();$('bPlay').click()}};
+addEventListener('keydown',e=>{if(e.key=='ArrowLeft'||e.key==' '){e.preventDefault();stop();next()}else if(e.key=='ArrowRight'){stop();if(cyc>1){cyc--;draw()}}});
+const app=$('app'); const setFs=on=>{app.classList.toggle('fs',on);$('bFull').textContent=on?'יציאה ממסך מלא':'מסך מלא'};
+$('bFull').onclick=()=>{if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return}if(app.classList.contains('fs')){setFs(false);return}setFs(true);if(app.requestFullscreen)app.requestFullscreen().catch(()=>{})};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFs(false)});
+pick(0);
+</script>
+</body>
+</html>

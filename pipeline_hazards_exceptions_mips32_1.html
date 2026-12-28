@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<!-- © רם בוסני 2027. כל הזכויות שמורות. -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הצנרת המלאה: סיכוני נתונים, סיכוני בקרה וחריגות (MIPS32)</title>
+<meta name="claude:search" content="הדמיה אינטראקטיבית בעברית של הצנרת המלאה של מעבד MIPS32 על תרשים אחד: סיכוני נתונים (Forwarding unit, Hazard detection unit, load-use), סיכוני בקרה (branch שמוכרע בשלב ID, IF.Flush) וחריגות (פקודה לא מוגדרת בשלב ID, גלישה אריתמטית בשלב EX, כתובת לא חוקית בשלב MEM, האוגרים Cause ו-EPC, הכתובת 0x80000180, האותות IF.Flush, ID.Flush ו-EX.Flush). מתקדמים מחזור שעון אחר מחזור שעון ורואים את האותות, את הבדיקות ואת ההסבר. Pipeline hazards and exceptions animation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* layout: controls and example buttons on top; full pipeline datapath for one clock pulse; checks and explanation beside it in full screen, below it otherwise */
+:root{
+  --bg:#f4f6fa; --panel:#ffffff; --ink:#1d2738; --muted:#5d6b82; --line:#c3ccd9;
+  --accent:#2f5fb3; --shape:#1d2738; --preg:#b9c0cc; --ctl:#1a9bc7;
+  --fw1:#17753f; --fw2:#62b62f; --stall:#e87a1d; --stallbg:#fde6d2; --split:#c22f8f; --br:#5560c9; --exc:#c62828; --excbg:#fbdcdc;
+  --i0:#7b4fc4; --i1:#2463c9; --i2:#8a5a2b; --i3:#b0392b; --i4:#54657f; --i5:#3b3f9a;
+  --disp:"Heebo",system-ui,"Segoe UI",Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141a24; --panel:#1c2431; --ink:#e7ecf4; --muted:#9aa7bc; --line:#46546b; --accent:#8db4ff;
+  --shape:#dde4f0; --preg:#55617a; --ctl:#4cc3ea;
+  --fw1:#4fc788; --fw2:#b0e672; --stall:#ff9d4a; --stallbg:#553518; --split:#f07fc4; --br:#aab2ff; --exc:#ff6b6b; --excbg:#5a2424;
+  --i0:#b69cf0; --i1:#7fb4ff; --i2:#d6a06a; --i3:#f08a7c; --i4:#aab8cf; --i5:#9da2f5; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#141a24; --panel:#1c2431; --ink:#e7ecf4; --muted:#9aa7bc; --line:#46546b; --accent:#8db4ff;
+  --shape:#dde4f0; --preg:#55617a; --ctl:#4cc3ea;
+  --fw1:#4fc788; --fw2:#b0e672; --stall:#ff9d4a; --stallbg:#553518; --split:#f07fc4; --br:#aab2ff; --exc:#ff6b6b; --excbg:#5a2424;
+  --i0:#b69cf0; --i1:#7fb4ff; --i2:#d6a06a; --i3:#f08a7c; --i4:#aab8cf; --i5:#9da2f5; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--disp);font-size:16px;line-height:1.5}
+main{max-width:1320px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:14px}
+.en,code{font-family:var(--mono);direction:ltr;unicode-bidi:isolate;font-size:.92em}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+h1{font-size:1.6rem;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:1rem;margin:0 0 6px;font-weight:700}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header p{margin:2px 0 0;color:var(--muted);max-width:76ch}
+</style>
+<header>
+  <h1>הצנרת המלאה של <span class="en">MIPS32</span>: סיכוני נתונים, סיכוני בקרה וחריגות</h1>
+  <p>תרשים אחד שמכיל את הכול: יחידת ההעברה קדימה, יחידת איתור הסיכונים, ההכרעה על ה־<span class="en">branch</span> בשלב <span class="en">ID</span>, והחומרה של החריגות (<span class="en">Cause</span>, <span class="en">EPC</span>, הכתובת <span class="en">0x80000180</span> ואותות ה־<span class="en">Flush</span>). בוחרים דוגמה ומתקדמים מחזור שעון אחר מחזור שעון.</p>
+</header>
+
+<style>
+.controls{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.row>span.lab{color:var(--muted);font-size:.9rem}
+.play button{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:7px 13px;cursor:pointer}
+.play button.main{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700;font-size:1.05rem;padding:8px 20px}
+.cyc{font-weight:800;font-size:1.1rem;font-variant-numeric:tabular-nums;min-width:10ch}
+#progs button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 13px;cursor:pointer;font-size:.93rem}
+#progs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+#exNote{margin:0;color:var(--muted);font-size:.93rem}
+.exw{margin:0}
+.fs .exw{display:none}
+</style>
+<section class="panel controls" aria-label="בקרה">
+  <div class="row play">
+    <button type="button" id="bNext" class="main">המחזור הבא</button>
+    <button type="button" id="bPrev">המחזור הקודם</button>
+    <button type="button" id="bAgain">הצג שוב</button>
+    <button type="button" id="bPlay">הרצה רצופה</button>
+    <button type="button" id="bReset">מההתחלה</button>
+    <button type="button" id="bFull">מסך מלא</button>
+    <button type="button" id="bChecks" aria-pressed="true">הסתר בדיקות</button>
+    <button type="button" id="bStory" aria-pressed="true">הסתר הסבר</button>
+    <button type="button" id="bCode" aria-pressed="true">הסתר קוד ומצב</button>
+    <button type="button" id="bTime" aria-pressed="true">הסתר תרשים צנרת</button>
+    <span class="cyc" id="cycLabel"></span>
+    <span class="lab">מהירות</span>
+    <input type="range" id="speed" min="0.4" max="2.5" step="0.1" value="1" aria-label="מהירות האנימציה">
+  </div>
+  <div class="row" id="progs"><span class="lab">דוגמה</span></div>
+  <p class="exw"><span id="exNote"></span><button type="button" id="bAlt" style="display:none"></button></p>
+</section>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:14px}
+@media (max-width:1000px){.side{grid-template-columns:1fr}}
+.scroll{overflow-x:auto;direction:ltr}
+svg{display:block}
+svg text{font-family:var(--mono);fill:var(--ink)}
+svg text.c{fill:var(--ctl)}
+#dp{min-width:940px;width:100%;height:auto}
+.w{fill:none;stroke:var(--shape);stroke-width:2.6}
+.k{fill:none;stroke:var(--ctl);stroke-width:2.2}
+.box{fill:var(--panel);stroke:var(--shape);stroke-width:2.4}
+.kbox{fill:var(--panel);stroke:var(--ctl);stroke-width:2.4}
+.preg{fill:var(--preg);stroke:var(--shape);stroke-width:1.2}
+.dot{fill:var(--shape)}
+.ov{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.chip{transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .4s}
+.val{paint-order:stroke;stroke:var(--panel);stroke-width:5px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-size:.88rem;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:26px;height:0;border-top:5px solid;display:inline-block;border-radius:3px}
+
+.noChecks #pChecks,.noStory #pStory{display:none}
+.fs main{max-width:none;padding:8px 10px;gap:8px;height:100vh}
+.fs header,.fs .legend,.fs #exNote,.fs .note{display:none}
+.fs .panel{padding:8px 10px}
+.fs .controls{gap:6px}
+.fs .stage{grid-template-columns:minmax(0,1fr) 400px;flex:1;min-height:0;direction:ltr}
+.fs .stage>*{direction:rtl}
+.fs .side{grid-template-columns:1fr;align-content:start;overflow-y:auto}
+.fs .dpPanel{display:flex;align-items:center;justify-content:center;min-height:0}
+.fs .dpPanel .scroll{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fs #dp{min-width:0;max-width:100%;max-height:100%;width:auto;height:100%}
+</style>
+
+<style>
+#dp .w{stroke-width:3.4} #dp .k{stroke-width:2.8}
+#dp .x path,#dp .h path,#dp .b path,#dp .f path{fill:none;stroke-width:2.8}
+#dp .x path{stroke:var(--exc)} #dp .h path{stroke:var(--stall)} #dp .b path{stroke:var(--br)} #dp .f path{stroke:var(--fw1)}
+.xd{fill:var(--exc)} .bd{fill:var(--br)} .fd{fill:var(--fw1)}
+svg .xt text,svg text.xt{fill:var(--exc)} svg .ht text,svg text.ht{fill:var(--stall)} svg .bt text,svg text.bt{fill:var(--br)} svg .ft text,svg text.ft{fill:var(--fw1)}
+.xbox,.hbox,.bbox,.fbox{fill:var(--panel);stroke-width:3}
+.xbox{stroke:var(--exc)} .hbox{stroke:var(--stall)} .bbox{stroke:var(--br)} .fbox{stroke:var(--fw1)}
+#dp .box,#dp .kbox{stroke-width:3} #dp .preg{stroke-width:1.6}
+#dp .ov{stroke-width:9}
+#dp .val{stroke-width:6px}
+#checks tr.y2 td:last-child{color:var(--fw2)} #checks tr.y5 td:last-child{color:var(--exc)}
+#checks tr.y2{background:color-mix(in srgb,var(--fw2) 16%,transparent)}
+#checks tr.y5{background:var(--excbg)}
+#checks td:nth-child(2){overflow-wrap:anywhere}
+.legend span span{display:inline;gap:0;margin:0}
+:root{--extra:#0f766e}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--extra:#5eead4}}
+:root[data-theme="dark"]{--extra:#5eead4}
+#progs button.extra{border-color:var(--extra);color:var(--extra);border-style:dashed}
+#progs button.extra[aria-pressed="true"]{background:var(--extra);border-color:var(--extra);border-style:solid;color:var(--chipink)}
+#progs .xlbl{color:var(--extra);font-size:.9rem;font-weight:600;align-self:center;margin-inline-start:10px}
+.xtag{color:var(--extra)}
+.list li.k5{border-color:var(--exc);background:var(--excbg)}
+#code tr.sep td{color:var(--exc);font-size:.8rem;font-weight:600;padding-top:8px}
+#state{width:100%;border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.9rem}
+#state td{padding:3px 6px;border-top:1px solid var(--line);text-align:left}
+#state tr:first-child td{border-top:0}
+#state td:first-child{color:var(--muted);font-weight:600;width:6.5em}
+#state tr.now td{background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:700}
+#time tr.hnd td.ins{box-shadow:inset 4px 0 0 var(--exc)}
+#time td.ins{min-width:15em}
+.noCode #pCode{display:none}
+/* the three side panels share the row; a hidden panel gives its width to the others */
+@media (min-width:1001px){html:not(.fs) .side{display:flex;align-items:stretch}
+html:not(.fs) .side>.panel{min-width:0}
+html:not(.fs) #pChecks{flex:1.25 1 0} html:not(.fs) #pStory{flex:1.2 1 0} html:not(.fs) #pCode{flex:.8 1 0}}
+.fs.noChecks.noStory.noCode .stage{grid-template-columns:minmax(0,1fr)}
+.fs.noChecks.noStory.noCode .side{display:none}
+:root{--chipink:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--chipink:#10151f}}
+:root[data-theme="dark"]{--chipink:#10151f}
+#time td.s{color:var(--chipink)}
+.play button.main,#progs button[aria-pressed="true"]{color:var(--chipink)}
+</style>
+<div class="stage">
+<section class="panel dpPanel">
+  <div class="scroll"><svg id="dp" viewBox="0 0 1545 932" role="img" aria-label="נתיב הנתונים המלא של הצנרת, עם העברה קדימה, איתור סיכונים, הכרעת branch בשלב ID וחומרת החריגות, במחזור השעון הנוכחי">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    </defs>
+    <rect x="1290" y="12" width="245" height="44" rx="12" fill="var(--accent)"/><text id="tClock" x="1412" y="42" text-anchor="middle" font-size="22" font-weight="600" style="fill:var(--chipink)"></text>
+    <g id="F" transform="translate(0,8) scale(.769)">
+    <!-- ===== exception hardware (static) ===== -->
+    <g class="x">
+      <path marker-end="url(#ah)" d="M1405 54V14H181V400"/>
+      <path marker-end="url(#ah)" d="M546 14V420"/>
+      <path marker-end="url(#ah)" d="M1330 112H985V170H1030"/>
+      <path marker-end="url(#ah)" d="M778 213V197H1350V140"/>
+      <path marker-end="url(#ah)" d="M1490 585H1510V140"/>
+      <path marker-end="url(#ah)" d="M1543 140V352"/>
+      <path marker-end="url(#ah)" d="M1372 140V258H1362"/>
+      <path marker-end="url(#ah)" d="M1393 140V326H1362"/>
+      <path marker-end="url(#ah)" d="M138 700H165"/>
+      <path marker-end="url(#ah)" d="M1042 452V312H1195"/>
+      <path marker-end="url(#ah)" d="M1167 492H1181V340H1195"/>
+      <path marker-end="url(#ah)" d="M1219 326H1240"/>
+      <path marker-end="url(#ah)" d="M1790 562V97H1620"/>
+      <path marker-end="url(#ah)" d="M1620 120H1864V432"/>
+      <circle class="xd" cx="546" cy="14" r="5.5"/><circle class="xd" cx="1042" cy="452" r="5.5"/>
+    </g>
+    <g class="xt" font-weight="600">
+      <text x="8" y="707" font-size="19">0x80000180</text>
+      <text x="222" y="40" font-size="16">exception: PCSrc = 2</text>
+      <text id="tIFF" class="val" transform="translate(533,250) rotate(-90)" font-size="16" text-anchor="middle">IF.Flush</text>
+      <text id="tIDF" x="1160" y="104" font-size="16">ID.Flush</text>
+      <text id="tEXF" x="1553" y="250" font-size="16">EX.Flush</text>
+      <text x="800" y="189" font-size="14" font-weight="400">undefined instruction</text>
+      <text x="1517" y="606" font-size="13" font-weight="400">overflow</text>
+      <text x="1206" y="294" font-size="12" font-weight="400" text-anchor="middle">PC+4</text>
+      <text x="1632" y="90" font-size="14" font-weight="400">invalid address</text>
+      <text id="tMEMF" x="1874" y="250" font-size="16">MEM.Flush</text>
+    </g>
+    <!-- ===== hazard detection unit wires (static) ===== -->
+    <g class="h">
+      <path marker-end="url(#ah)" d="M605 97H265V630"/>
+      <path marker-end="url(#ah)" d="M640 128V165H577V462"/>
+      <path marker-end="url(#ah)" d="M821 97H1005V150H1030"/>
+      <path marker-end="url(#ah)" d="M1072 160H1095V253"/>
+      <path marker-end="url(#ah)" d="M1150 345V32H713V59"/>
+      <path marker-end="url(#ah)" d="M583 500H616V128"/>
+    </g>
+    <g class="ht" font-weight="600">
+      <text id="tPCW" x="400" y="88" font-size="16" text-anchor="middle">PCWrite</text>
+      <text id="tIFW" transform="translate(602,290) rotate(-90)" font-size="16" text-anchor="middle">IF/IDWrite</text>
+      <text id="tStall" x="912" y="88" font-size="16" text-anchor="middle">stall</text>
+      <text x="835" y="52" font-size="14" font-weight="400">ID/EX.MemRead, ID/EX.Rt</text>
+      <text x="624" y="186" font-size="14" font-weight="400">IF/ID.Rs, Rt</text>
+    </g>
+    <!-- ===== branch hardware (static) ===== -->
+    <g class="b">
+      <path marker-end="url(#ah)" d="M978 497H1053V368H124V668H165"/>
+      <path marker-end="url(#ah)" d="M1072 558H1097V400H181"/>
+      <path marker-end="url(#ah)" d="M560 400V420"/>
+      <path d="M553 457V462"/>
+      <path marker-end="url(#ah)" d="M1004 647H1012V570H1025"/>
+      <path marker-end="url(#ah)" d="M972 605V615"/><path marker-end="url(#ah)" d="M972 690V679"/>
+      <path marker-end="url(#ah)" d="M853 890V553"/><path marker-end="url(#ah)" d="M903 520H918"/>
+      <circle class="bd" cx="560" cy="400" r="5.5"/><circle class="bd" cx="181" cy="400" r="5.5"/>
+    </g>
+    <g class="bt" font-weight="600">
+      <text id="lTgt" class="val" x="300" y="358" font-size="16">branch target</text>
+      <text id="tTaken" class="val" x="700" y="392" font-size="16">branch taken</text>
+      <text id="lEq" class="val" x="1070" y="640" font-size="16" text-anchor="middle"></text>
+    </g>
+    <!-- ===== control (blue) ===== -->
+    <path class="k" marker-end="url(#ah)" d="M181 400V612"/><text id="tPCSrc" class="c val" transform="translate(203,522) rotate(-90)" text-anchor="middle" font-size="16" font-weight="600">PCSrc</text>
+    <path class="k" marker-end="url(#ah)" d="M583 520H650V248H696"/><text class="c" x="590" y="540" font-size="14">opcode</text>
+    <path class="k" marker-end="url(#ah)" d="M860 248H1058V265H1080"/>
+    <path class="k" marker-end="url(#ah)" d="M1048 300H1080"/><text class="c" x="1034" y="307" font-size="19" text-anchor="middle">0</text>
+    <path class="k" marker-end="url(#ah)" d="M1110 285H1125V453H1135"/><path class="k" marker-end="url(#ah)" d="M1125 366H1135"/><path class="k" marker-end="url(#ah)" d="M1125 409H1135"/>
+    <path class="k" marker-end="url(#ah)" d="M820 279V295H1015V545H1025"/><text id="tBranch" class="c val" x="870" y="314" font-size="15" font-weight="600">Branch</text>
+    <path class="k" stroke-width="5" marker-end="url(#ah)" d="M1167 388H1205V378H1528" style="stroke-width:4.6"/><text class="c" x="1300" y="363" font-size="14" font-weight="600">M, WB</text>
+    <path class="k" marker-end="url(#ah)" d="M1505 405H1528"/><text class="c" x="1492" y="412" font-size="19" text-anchor="middle">0</text>
+    <path class="k" marker-end="url(#ah)" d="M1558 390H1573V453H1588"/><path class="k" marker-end="url(#ah)" d="M1573 409H1588"/>
+    <path class="k" marker-end="url(#ah)" d="M1167 453H1399"/>
+    <path class="k" marker-end="url(#ah)" d="M1353 453V672"/><path class="k" marker-end="url(#ah)" d="M1375 453V817H1456V834"/>
+    <path class="k" marker-end="url(#ah)" d="M1448 478V537"/>
+    <path class="k" marker-end="url(#ah)" d="M1620 463H1707V562"/><path class="k" marker-end="url(#ah)" d="M1620 446H1762V562"/>
+    <path class="k" marker-end="url(#ah)" d="M1620 409H1815V453H1848"/>
+    <path class="k" marker-end="url(#ah)" d="M1880 453H1937V622"/>
+    <g fill="var(--ctl)"><circle cx="1125" cy="366" r="5"/><circle cx="1125" cy="409" r="5"/><circle cx="1573" cy="409" r="5"/><circle cx="1353" cy="453" r="5"/><circle cx="1375" cy="453" r="5"/></g>
+    <g class="c" font-size="14">
+      <text class="c" x="1347" y="650" text-anchor="end">ALUSrc</text><text class="c" x="1466" y="826">RegDst</text>
+      <text class="c" x="1628" y="479" font-size="13">MemWrite</text><text class="c" x="1628" y="440" font-size="13">MemRead</text><text class="c" x="1886" y="445">MemtoReg</text>
+    </g>
+    <!-- ===== forwarding unit wires (static) ===== -->
+    <g class="f">
+      <path marker-end="url(#ah)" d="M1694 870V997H1225V582H1263"/><path marker-end="url(#ah)" d="M1225 744H1263"/>
+      <path marker-end="url(#ah)" d="M1210 1010V550H1263"/><path marker-end="url(#ah)" d="M1210 712H1263"/>
+      <path marker-end="url(#ah)" d="M1252 918V625H1278V600"/><path marker-end="url(#ah)" d="M1278 918V758"/>
+      <path marker-end="url(#ah)" d="M1167 948H1238"/>
+      <path marker-end="url(#ah)" d="M1653 888V937H1405"/><path marker-end="url(#ah)" d="M1863 960H1405"/>
+      <circle class="fd" cx="1694" cy="870" r="5.5"/><circle class="fd" cx="1225" cy="744" r="5.5"/><circle class="fd" cx="1210" cy="1010" r="5.5"/><circle class="fd" cx="1210" cy="712" r="5.5"/><circle class="fd" cx="1653" cy="888" r="5.5"/><circle class="fd" cx="1863" cy="960" r="5.5"/>
+    </g>
+    <g class="ft" font-size="14">
+      <text x="1286" y="628" font-weight="600">FwdA</text><text x="1283" y="784" font-size="13" font-weight="600">FwdB</text>
+      <text x="1170" y="941" font-size="12">Rs,Rt</text><text x="1480" y="930">EX/MEM.Rd</text><text x="1740" y="952">MEM/WB.Rd</text>
+    </g>
+    <!-- ===== data path (black) ===== -->
+    <path class="w" marker-end="url(#ah)" d="M197 668H237"/>
+    <path class="w" marker-end="url(#ah)" d="M292 668H335"/>
+    <path class="w" marker-end="url(#ah)" d="M313 668V463H355"/>
+    <path class="w" marker-end="url(#ah)" d="M340 508H355"/><text x="328" y="515" text-anchor="middle" font-size="19" font-weight="600">4</text>
+    <path class="w" marker-end="url(#ah)" d="M411 486H540"/>
+    <path class="w" marker-end="url(#ah)" d="M448 486V432H146V636H165"/>
+    <path class="w" marker-end="url(#ah)" d="M476 668H540"/>
+    <path class="w" marker-end="url(#ah)" d="M583 476H918"/>
+    <path class="w" marker-end="url(#ah)" d="M897 476V452H1042V492H1135"/>
+    <path class="w" marker-end="url(#ah)" d="M583 605H692"/><path class="w" marker-end="url(#ah)" d="M583 690H692"/>
+    <path class="w" marker-end="url(#ah)" d="M843 605H1135"/><path class="w" marker-end="url(#ah)" d="M843 690H1135"/>
+    <path class="w" marker-end="url(#ah)" d="M583 890H615"/><path class="w" marker-end="url(#ah)" d="M725 890H1135"/>
+    <path class="w" marker-end="url(#ah)" d="M1167 518H1263"/><path class="w" marker-end="url(#ah)" d="M1167 680H1263"/>
+    <path class="w" marker-end="url(#ah)" d="M1293 550H1393"/>
+    <path class="w" marker-end="url(#ah)" d="M1293 712H1318V692H1338"/>
+    <path class="w" marker-end="url(#ah)" d="M1318 712V828H1588"/>
+    <path class="w" marker-end="url(#ah)" d="M1167 868H1328V742H1338"/>
+    <path class="w" marker-end="url(#ah)" d="M1368 716H1393"/>
+    <path class="w" marker-end="url(#ah)" d="M1490 658H1588"/>
+    <path class="w" marker-end="url(#ah)" d="M1167 848H1441"/><path class="w" marker-end="url(#ah)" d="M1167 900H1441"/>
+    <path class="w" marker-end="url(#ah)" d="M1471 875H1588"/>
+    <path class="w" marker-end="url(#ah)" d="M1620 588H1675"/>
+    <path class="w" marker-end="url(#ah)" d="M1620 828H1652V790H1675"/>
+    <path class="w" marker-end="url(#ah)" d="M1805 612H1848"/>
+    <path class="w" marker-end="url(#ah)" d="M1620 870H1848"/><path class="w" marker-end="url(#ah)" d="M1620 888H1848"/>
+    <path class="w" marker-end="url(#ah)" d="M1880 640H1922"/><path class="w" marker-end="url(#ah)" d="M1880 700H1922"/>
+    <path class="w" marker-end="url(#ah)" d="M1952 668H1990V1010H800V777"/>
+    <path class="w" marker-end="url(#ah)" d="M1863 895V1030H735V777"/>
+    <g class="dot"><circle cx="313" cy="668" r="5.5"/><circle cx="448" cy="486" r="5.5"/><circle cx="897" cy="476" r="5.5"/><circle cx="972" cy="605" r="5.5"/><circle cx="972" cy="690" r="5.5"/><circle cx="853" cy="890" r="5.5"/><circle cx="1318" cy="712" r="5.5"/></g>
+    <g font-size="14"><text x="620" y="597">rs</text><text x="620" y="682">rt</text><text id="lPC4" class="val" x="700" y="468" font-weight="600">PC+4</text><text x="1180" y="863" font-size="13">imm</text><text x="1408" y="842" font-size="13">Rt</text><text x="1408" y="894" font-size="13">Rd</text></g>
+    <!-- ===== pipeline registers ===== -->
+    <rect id="rIFID" class="preg" x="540" y="462" width="43" height="468"/><text transform="translate(569,700) rotate(-90)" text-anchor="middle" font-size="22" font-weight="600">IF/ID</text>
+    <rect id="rIDEX" class="preg" x="1135" y="475" width="32" height="485"/><text transform="translate(1159,770) rotate(-90)" text-anchor="middle" font-size="22" font-weight="600">ID/EX</text>
+    <rect id="rEXMEM" class="preg" x="1588" y="475" width="32" height="420"/><text transform="translate(1612,745) rotate(-90)" text-anchor="middle" font-size="22" font-weight="600">EX/MEM</text>
+    <rect id="rMEMWB" class="preg" x="1848" y="475" width="32" height="420"/><text transform="translate(1872,770) rotate(-90)" text-anchor="middle" font-size="22" font-weight="600">MEM/WB</text>
+    <g font-size="15" text-anchor="middle">
+      <rect id="xW1" class="kbox" x="1135" y="345" width="32" height="43"/><rect id="xM1" class="kbox" x="1135" y="388" width="32" height="44"/><rect id="xE1" class="kbox" x="1135" y="432" width="32" height="43"/>
+      <text id="xW1t" class="c" x="1151" y="372">WB</text><text id="xM1t" class="c" x="1151" y="415">M</text><text id="xE1t" class="c" x="1151" y="459">EX</text>
+      <rect id="xW2" class="kbox" x="1588" y="388" width="32" height="44"/><rect id="xM2" class="kbox" x="1588" y="432" width="32" height="43"/>
+      <text id="xW2t" class="c" x="1604" y="415">WB</text><text id="xM2t" class="c" x="1604" y="459">M</text>
+      <rect id="xW3" class="kbox" x="1848" y="432" width="32" height="43"/><text id="xW3t" class="c" x="1864" y="459">WB</text>
+    </g>
+    <!-- ===== components ===== -->
+    <rect id="cPM" class="box" x="165" y="612" width="32" height="112" rx="16"/><g font-size="14" text-anchor="middle"><text x="174" y="641">0</text><text x="174" y="673">1</text><text x="174" y="705">2</text></g>
+    <line id="mxP" x1="181" x2="195" y1="636" y2="668" stroke-width="5" stroke-linecap="round"/>
+    <rect id="cPC" class="box" x="237" y="630" width="55" height="76"/><text x="264" y="675" text-anchor="middle" font-size="19" font-weight="600">PC</text>
+    <path id="cA4" class="box" d="M355 447L411 468V505L355 526V496L365 486L355 476z"/><text x="388" y="492" text-anchor="middle" font-size="15" font-weight="600">Add</text>
+    <rect id="cIM" class="box" x="335" y="583" width="141" height="173"/><text x="405" y="664" text-anchor="middle" font-size="18" font-weight="600">Instruction</text><text x="405" y="688" text-anchor="middle" font-size="18" font-weight="600">memory</text>
+    <path id="cORF" class="box" d="M536 414Q553 426 570 414Q570 442 553 457Q536 442 536 414z"/><text x="553" y="440" text-anchor="middle" font-size="11" font-weight="700">OR</text>
+    <ellipse id="cCTL" class="kbox" cx="778" cy="248" rx="82" ry="35"/><text class="c" x="778" y="255" text-anchor="middle" font-size="20" font-weight="600">Control</text>
+    <path id="cOR" class="box" d="M1025 135Q1052 135 1072 160Q1052 185 1025 185Q1038 160 1025 135z"/><text x="1050" y="164" text-anchor="middle" font-size="11" font-weight="700">OR</text>
+    <rect id="cSM" class="box" x="1080" y="253" width="30" height="62" rx="15"/><g font-size="13" text-anchor="middle"><text x="1095" y="272">0</text><text x="1095" y="306">1</text></g>
+    <path id="cAND" class="bbox" d="M1025 533H1047A25 25 0 0 1 1047 583H1025z"/><text class="bt" x="1046" y="562" text-anchor="middle" font-size="11" font-weight="700">AND</text>
+    <ellipse id="cHDU" class="hbox" cx="713" cy="97" rx="108" ry="38"/><text class="ht" x="713" y="92" text-anchor="middle" font-size="18" font-weight="600">Hazard detection</text><text class="ht" x="713" y="114" text-anchor="middle" font-size="18" font-weight="600">unit</text>
+    <rect id="cRF" class="box" x="692" y="562" width="151" height="215"/><text x="767" y="655" text-anchor="middle" font-size="21" font-weight="600">Registers</text>
+    <g font-size="12"><text x="699" y="609">Read reg 1</text><text x="699" y="694">Read reg 2</text><text x="699" y="768">Write reg</text><text x="838" y="609" text-anchor="end">Data 1</text><text x="838" y="694" text-anchor="end">Data 2</text><text x="838" y="752" text-anchor="end">Write data</text></g>
+    <circle id="cEQ" class="bbox" cx="972" cy="647" r="32"/><text class="bt" x="972" y="658" text-anchor="middle" font-size="32" font-weight="600">=</text>
+    <ellipse id="cSE" class="box" cx="670" cy="890" rx="55" ry="32"/><text x="670" y="886" text-anchor="middle" font-size="15" font-weight="600">Sign-</text><text x="670" y="904" text-anchor="middle" font-size="15" font-weight="600">extend</text>
+    <ellipse id="cSL" class="bbox" cx="853" cy="520" rx="50" ry="33"/><text class="bt" x="853" y="516" text-anchor="middle" font-size="14" font-weight="600">Shift</text><text class="bt" x="853" y="533" text-anchor="middle" font-size="14" font-weight="600">left 2</text>
+    <path id="cAB" class="bbox" d="M918 463L978 482V515L918 535V508L928 498L918 488z"/><text class="bt" x="952" y="504" text-anchor="middle" font-size="15" font-weight="600">Add</text>
+    <rect id="cXD" class="xbox" x="1330" y="54" width="290" height="86" rx="18"/><text class="xt" x="1475" y="78" text-anchor="middle" font-size="19" font-weight="600">Exception detection</text><text class="xt" x="1475" y="98" text-anchor="middle" font-size="12.5">undefined instruction → Cause = 10</text><text class="xt" x="1475" y="114" text-anchor="middle" font-size="12.5">overflow → Cause = 12</text><text class="xt" x="1475" y="130" text-anchor="middle" font-size="12.5">invalid address → Cause = 4 / 5</text>
+    <rect id="cCause" class="xbox" x="1240" y="235" width="122" height="46"/><text id="tCause" class="xt" x="1301" y="264" text-anchor="middle" font-size="16" font-weight="600">Cause</text>
+    <rect id="cEPC" class="xbox" x="1240" y="303" width="122" height="46"/><text id="tEPC" class="xt" x="1301" y="332" text-anchor="middle" font-size="16" font-weight="600">EPC</text>
+    <rect id="cEM" class="xbox" x="1195" y="299" width="24" height="68" rx="12"/><g class="xt" font-size="11" text-anchor="middle"><text x="1207" y="316">0</text><text x="1207" y="340">1</text><text x="1207" y="360">2</text></g>
+    <rect id="cXM" class="box" x="1528" y="352" width="30" height="73" rx="15"/><g font-size="13" text-anchor="middle"><text x="1543" y="377">0</text><text x="1543" y="410">1</text></g>
+    <ellipse id="cAC" class="kbox" cx="1448" cy="453" rx="49" ry="25"/><text class="c" x="1448" y="458" text-anchor="middle" font-size="13" font-weight="600">ALU control</text>
+    <rect id="cMA" class="box" x="1263" y="500" width="30" height="100" rx="15"/><g font-size="13" text-anchor="middle"><text x="1278" y="523">0</text><text x="1278" y="555">1</text><text x="1278" y="587">2</text></g>
+    <rect id="cMB" class="box" x="1263" y="660" width="30" height="98" rx="15"/><g font-size="13" text-anchor="middle"><text x="1278" y="685">0</text><text x="1278" y="717">1</text><text x="1278" y="749">2</text></g>
+    <rect id="cMS" class="box" x="1338" y="672" width="30" height="88" rx="15"/><g font-size="13" text-anchor="middle"><text x="1353" y="697">0</text><text x="1353" y="747">1</text></g>
+    <path id="cALU" class="box" d="M1393 508L1490 560V755L1393 808V690L1415 650L1393 610z"/><text x="1452" y="666" text-anchor="middle" font-size="22" font-weight="600">ALU</text><text class="xt" x="1483" y="590" text-anchor="end" font-size="13">ovf</text>
+    <rect id="cRD" class="box" x="1441" y="834" width="30" height="81" rx="15"/><g font-size="13" text-anchor="middle"><text x="1456" y="853">0</text><text x="1456" y="905">1</text></g>
+    <rect id="cFU" class="fbox" x="1238" y="918" width="167" height="64" rx="18"/><text class="ft" x="1321" y="945" text-anchor="middle" font-size="17" font-weight="600">Forwarding unit</text><text id="tFW" class="ft" x="1321" y="969" text-anchor="middle" font-size="15" font-weight="600"></text>
+    <rect id="cDM" class="box" x="1675" y="562" width="130" height="260"/><text x="1740" y="690" text-anchor="middle" font-size="20" font-weight="600">Data</text><text x="1740" y="714" text-anchor="middle" font-size="20" font-weight="600">memory</text>
+    <g font-size="12"><text x="1681" y="592">Address</text><text x="1800" y="616" text-anchor="end">Read data</text><text x="1681" y="794">Write data</text></g>
+    <rect id="cWM" class="box" x="1922" y="622" width="30" height="98" rx="15"/><g font-size="13" text-anchor="middle"><text x="1937" y="645">1</text><text x="1937" y="705">0</text></g>
+    <text id="lPC" class="val" x="300" y="784" text-anchor="middle" font-size="16" font-weight="600">PC</text>
+    <g id="ov"></g><text id="tS2" class="xt val" x="1226" y="484" font-size="13" font-weight="600"></text>
+    </g>
+    <g font-size="19" font-weight="600" text-anchor="middle">
+      <rect x="6" y="826" width="406" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="209" y="851">IF</text>
+      <rect x="450" y="826" width="420" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="660" y="851">ID</text>
+      <rect x="899" y="826" width="250" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="1024" y="851">EX</text>
+      <rect x="1153" y="826" width="194" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="1250" y="851">MEM</text>
+      <rect x="1351" y="826" width="188" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="1445" y="851">WB</text>
+    </g>
+    <g id="chips"></g>
+  </svg></div>
+  <div class="legend">
+    <span><i style="border-color:var(--fw1)"></i><span>העברה קדימה מ־<span class="en">EX/MEM</span></span></span>
+    <span><i style="border-color:var(--fw2)"></i><span>העברה קדימה מ־<span class="en">MEM/WB</span></span></span>
+    <span><i style="border-color:var(--stall)"></i><span>השהיה (<span class="en">stall</span>)</span></span>
+    <span><i style="border-color:var(--br)"></i><span>ה־<span class="en">branch</span>: הכרעה, כתובת יעד ושטיפה</span></span>
+    <span><i style="border-color:var(--exc)"></i><span>חריגה</span></span>
+  </div>
+  <p class="note"><b>קדימות:</b> כשבאותו מחזור שעון יש גם חריגה וגם <span class="en">branch</span> שהקפיצה שלו מתבצעת, החריגה קודמת. <span class="en">PCSrc = 2</span>, ה־<span class="en">PC</span> מקבל את כתובת ה־<span class="en">exception handler</span> ולא את כתובת היעד, ו־<span class="en">Cause</span> ו־<span class="en">EPC</span> נקבעים לפי החריגה. כך קורה בדוגמה 7, במחזור 5.</p>
+  <p class="note">ההעברה קדימה אל המשווה שבשלב <span class="en">ID</span> מוצגת רק בזמן שהיא קורית, ואינה מצוירת כחומרה קבועה. גם האות <span class="en">RegWrite</span> אינו מצויר. במרבב שלפני <span class="en">EPC</span> קו הבחירה אינו מצויר, והקו של כניסה 2, שמביא את <span class="en">PC+4</span> מ־<span class="en">EX/MEM</span>, מוצג כקו מקווקו רק כשהוא פעיל (דוגמה 10). הקווים שנכנסים ליחידת איתור הסיכונים מראים רק את הבדיקה של <span class="en">load-use</span>; הכניסות שדרושות להשהיה לפני <span class="en">branch</span> אינן מצוירות. <span class="en">MEM.Flush</span> מאפס את הבקרות שנכנסות ל־<span class="en">MEM/WB</span> ומונע כתיבה לזיכרון; המרבב שלו אינו מצויר.</p>
+  <p class="note"><b>המוסכמה של <span class="en">EPC</span>:</b> כמו בספר הלימוד, נשמר ב־<span class="en">EPC</span> הערך <span class="en">PC+4</span> של הפקודה החורגת, כי זה הערך שזורם באוגרי הצנרת, וה־<span class="en">handler</span> מחסר 4 כדי לקבל את כתובתה. במעבד <span class="en">MIPS32</span> אמיתי, וגם בסימולטור <span class="en">MARS</span>, נשמרת ב־<span class="en">EPC</span> כתובת הפקודה החורגת עצמה.</p>
+</section>
+
+<style>
+#pTime .scroll{overflow-x:auto}
+#time{border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.82rem}
+#time th,#time td{border:1px solid var(--line);padding:3px 6px;text-align:center;min-width:3.1em;white-space:nowrap}
+#time th{color:var(--muted);font-weight:600;background:var(--bg)}
+#time td.ins{text-align:left;font-weight:600;min-width:11.5em}
+#time td.cur,#time th.cur{outline:2px solid var(--accent);outline-offset:-2px}
+#time td.s{font-weight:700;color:#fff}
+#time td.nop{background:var(--stallbg);color:var(--stall);font-weight:700;text-decoration:none}
+#time td.hold{background:var(--stallbg);color:var(--ink);font-weight:700}
+#time tr.flushed td.ins{text-decoration:line-through;color:var(--muted)}
+</style>
+<section class="panel" id="pTime"><h2>תרשים הצנרת: כל הפקודות שנטענו, לפי מחזורי שעון</h2><div class="scroll"><table id="time"></table></div></section>
+
+<style>
+#checks{width:100%;border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.8rem}
+#checks td{padding:5px 6px;border-top:1px solid var(--line);vertical-align:top;text-align:left}
+#checks tr:first-child td{border-top:0}
+#checks td:first-child{font-weight:600;color:var(--muted);width:2.4em}
+#checks td:last-child{white-space:nowrap;font-weight:600}
+#checks tr.y1 td:last-child{color:var(--fw1)} #checks tr.y4 td:last-child{color:var(--stall)} #checks tr.y3 td:last-child{color:var(--br)}
+#checks tr.y1{background:color-mix(in srgb,var(--fw1) 13%,transparent)}
+#checks tr.y3{background:color-mix(in srgb,var(--br) 13%,transparent)}
+#checks tr.y4{background:var(--stallbg)}
+#checks tr.hd td{font-family:var(--disp);font-weight:700;color:var(--ink);font-size:.86rem;direction:rtl;text-align:right;background:var(--bg)}
+.list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;min-height:3em}
+.list li{border-inline-start:5px solid var(--line);padding:5px 10px;background:var(--bg);border-radius:6px;font-size:.95rem}
+.list .en{white-space:nowrap}
+.list li.k1{border-color:var(--fw1)} .list li.k2{border-color:var(--fw2)} .list li.k3{border-color:var(--br)} .list li.k4{border-color:var(--stall)}
+.note{color:var(--muted);font-size:.86rem;margin:8px 0 0}
+#code{width:100%;border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.95rem}
+#code td{padding:3px 5px;border-top:1px solid var(--line);white-space:nowrap}
+#code tr:first-child td{border-top:0}
+#code td.ad{color:var(--muted);font-size:.8rem;text-align:right;width:2.6em;padding-right:8px}
+#code td.lb{color:var(--accent);font-weight:600;width:3.6em;padding-left:10px}
+#code td.tx{font-weight:600}
+#code td.sg{font-size:.78rem;font-weight:700;color:var(--muted);text-align:right;width:2.8em}
+#time th[data-c],#time td[data-c]{cursor:pointer}
+#bAlt{margin-inline-start:8px;font:inherit;font-size:.86rem;padding:3px 10px;border-radius:999px;border:1px dashed var(--br);background:transparent;color:var(--br);cursor:pointer}
+.noTime #pTime{display:none}
+.fs .stage{grid-template-rows:minmax(0,1fr) auto}
+.fs .dpPanel{grid-column:1;grid-row:1}
+.fs .side{grid-column:2;grid-row:1 / span 2}
+.fs #pTime{grid-column:1;grid-row:2;max-height:30vh;overflow:auto;padding:6px 10px}
+.fs #pTime h2{display:none}
+</style>
+<div class="side">
+  <div class="panel" id="pChecks"><h2>הבדיקות במחזור הזה</h2><table id="checks"></table></div>
+  <div class="panel" id="pStory"><h2 id="storyH">מה קורה במחזור</h2><ul id="story" class="list"></ul></div>
+  <div class="panel" id="pCode"><h2>הקוד ומצב המעבד</h2><table id="code"></table>
+    <p class="note" id="init"></p>
+    <h2 style="margin-top:10px">מה נכתב עד סוף המחזור</h2><table id="state"></table>
+    <p class="note">ערכי האוגרים והזיכרון הם ערכי דוגמה: בתחילת הריצה <span class="en">$n = 4·n</span> (חוץ מהאוגרים שהדוגמה קובעת), ובזיכרון <span class="en">Mem[a] = 2·a</span>. ה־<span class="en">handler</span> מקוצר לשתי פקודות, כמו בספר הלימוד: הוא שומר את <span class="en">$26</span> ואת <span class="en">$27</span> (האוגרים <span class="en">$k0</span> ו־<span class="en">$k1</span>, השמורים למערכת ההפעלה). ההדגמה מסתיימת שם, בלי תיקון התקלה ובלי חזרה לתוכנית.</p></div>
+</div>
+</div>
+
+<style>
+:root{--chipink:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--chipink:#10151f}}
+:root[data-theme="dark"]{--chipink:#10151f}
+#time td.s{color:var(--chipink)}
+.play button.main,#progs button[aria-pressed="true"]{color:var(--chipink)}
+.credit{margin:0;text-align:center;color:var(--muted);font-size:.88rem}
+.fs .credit{font-size:.78rem}
+</style>
+<footer><p class="credit">© רם בוסני 2027</p></footer>
+
+</main>
+<script>
+"use strict";
+// © רם בוסני 2027
+// ---------- program model ----------
+// instruction: {op, rd, rs, rt, imm, tgt (label name), label}
+const RT=['add','sub','and','or','slt'];
+const HBASE=0x80000180;
+const isR=q=>RT.includes(q.op), isBr=q=>q.op==='beq'||q.op==='bne', isNop=q=>q.op==='nop', isUnd=q=>q.op==='und';
+const dest=q=>isR(q)?q.rd:(q.op==='addi'||q.op==='lw')?q.rt:0;
+const srcs=q=>isNop(q)||isUnd(q)?[]:isR(q)||isBr(q)||q.op==='sw'?[q.rs,q.rt]:[q.rs];
+const R$=r=>'$'+r;
+const hx=a=>'0x'+(a>>>0).toString(16).toUpperCase();
+const fv=v=>Math.abs(v)<100000?String(v):hx(v);
+function text(q){
+  if(isNop(q))return 'nop';
+  if(isUnd(q))return '???';
+  if(isR(q))return `${q.op} ${R$(q.rd)}, ${R$(q.rs)}, ${R$(q.rt)}`;
+  if(q.op==='addi')return `addi ${R$(q.rt)}, ${R$(q.rs)}, ${q.imm}`;
+  if(q.op==='lw'||q.op==='sw')return `${q.op} ${R$(q.rt)}, ${q.imm}(${R$(q.rs)})`;
+  return `${q.op} ${R$(q.rs)}, ${R$(q.rt)}, ${q.tgt}`;
+}
+const HANDLER=[{op:'sw',rd:0,rs:0,rt:26,imm:1000,h:1},{op:'sw',rd:0,rs:0,rt:27,imm:1004,h:1}];
+function initRegs(over){const r=Array.from({length:32},(_,k)=>4*k);r[0]=0;for(const k in over||{})r[k]=over[k];return r}
+const memDef=a=>(2*a)|0;
+const rd=(mem,a)=>a in mem?mem[a]:memDef(a);
+// ALU: returns {v (wrapped to 32 bits), ovf}
+function alu(q,a,b){
+  if(q.op==='and')return {v:a&b,ovf:false};
+  if(q.op==='or')return {v:a|b,ovf:false};
+  if(q.op==='slt')return {v:+(a<b),ovf:false};
+  const x=q.op==='sub'?a-b:q.op==='add'?a+b:a+q.imm, trap=q.op==='add'||q.op==='sub'||q.op==='addi';
+  return {v:x|0,ovf:trap&&x!==(x|0)};
+}
+// code memory: address -> instruction
+function codeMap(prog,base){
+  const m={},L={};
+  prog.forEach((q,i)=>{m[base+4*i]={q,i};if(q.label)L[q.label]=base+4*i});
+  HANDLER.forEach((q,i)=>{m[HBASE+4*i]={q,i:1000+i}});
+  return {m,L,end:base+4*prog.length};
+}
+// ---------- sequential reference: one instruction at a time, precise exceptions ----------
+function runSeq(prog,over,base,memInit){
+  const reg=initRegs(over),mem=Object.assign({},memInit||{}),C=codeMap(prog,base);
+  let pc=base,steps=0,cause=null,epc=null;
+  const trap=(c,a)=>{cause=c;epc=a+4;pc=HBASE};
+  while(C.m[pc]&&steps++<400){
+    const q=C.m[pc].q,a=pc;pc+=4;
+    if(isUnd(q)){trap(10,a);continue}
+    if(isBr(q)){const eq=reg[q.rs]===reg[q.rt];if(q.op==='beq'?eq:!eq)pc=q.tgt in C.L?C.L[q.tgt]:C.end;continue}
+    if(isNop(q))continue;
+    if(q.op==='lw'||q.op==='sw'){const ad=(reg[q.rs]+q.imm)|0;
+      if(ad%4!==0){trap(q.op==='lw'?4:5,a);continue}
+      if(q.op==='sw')mem[ad]=reg[q.rt];else if(q.rt)reg[q.rt]=rd(mem,ad);
+      continue}
+    const r=alu(q,reg[q.rs],isR(q)?reg[q.rt]:0);
+    if(r.ovf){trap(12,a);continue}
+    const d=dest(q);if(d)reg[d]=r.v;
+  }
+  return {reg,mem,cause,epc,loop:steps>=400};
+}
+// ---------- cycle-accurate pipeline: forwarding, hazard detection, branch in ID with flush, exceptions ----------
+function simulate(prog,over,base,memInit){
+  const reg=initRegs(over),mem=Object.assign({},memInit||{}),C=codeMap(prog,base),log=[],inst=[];
+  let pc=base,IFID=null,IDEX=null,EXMEM=null,MEMWB=null,c=0,uid=0,cause=null,epc=null;
+  const mk=a=>{const e=C.m[a];if(!e)return null;const o={id:uid++,i:e.i,q:e.q,addr:a,st:{}};inst.push(o);return o};
+  const bub=(why,was,f)=>({bub:true,id:'b'+(uid++),why,was,f:f||null}); // f: the Rs/Rt fields that stay in ID/EX
+  const fl=v=>!v?null:v.bub?v:bub('exc',v,v.q); // a flushed instruction becomes a bubble; a bubble stays as it is
+  const kill=(x,stage)=>{if(x&&!x.bub){x.flushedAt=c;x.flStage=stage}};
+  let inIF=mk(pc);
+  while(c<90){
+    c++;
+    const s={c,occ:{IF:inIF,ID:IFID,EX:IDEX,MEM:EXMEM,WB:MEMWB},pc,stall:null,br:null,flush:false,exF:[],wr:null,exc:null,fa:'00',fb:'00'};
+    for(const k of['IF','ID','EX','MEM','WB'])if(s.occ[k]&&!s.occ[k].bub)s.occ[k].st[c]=k;
+    // WB, first half of the cycle
+    if(MEMWB&&!MEMWB.bub){const d=dest(MEMWB.q);if(d){reg[d]=MEMWB.val;s.wr={r:d,val:MEMWB.val,x:MEMWB}}}
+    // MEM
+    let nMW=EXMEM,adr=false;
+    if(EXMEM&&!EXMEM.bub){const q=EXMEM.q;
+      if(q.op==='lw'||q.op==='sw')s.ma={a:EXMEM.alu,ok:EXMEM.alu%4===0};
+      if(s.ma&&!s.ma.ok)adr=true; // invalid (unaligned) address: no memory access
+      else if(q.op==='lw'){EXMEM.val=rd(mem,EXMEM.alu);s.mr={a:EXMEM.alu,v:EXMEM.val}}
+      else if(q.op==='sw'){mem[EXMEM.alu]=EXMEM.sv;s.mw={a:EXMEM.alu,v:EXMEM.sv}}}
+    // EX: the forwarding unit compares ID/EX.Rs and ID/EX.Rt in every cycle, exactly as the hardware does,
+    // also for a bubble (its Rs/Rt fields are still in ID/EX) and for a field the instruction does not use.
+    let nEM=IDEX,ovf=false;
+    if(IDEX){const x=IDEX,f=x.bub?(x.f||{rs:0,rt:0}):x.q,q=x.bub?null:x.q;
+      const sel=r=>r&&EXMEM&&!EXMEM.bub&&dest(EXMEM.q)===r?'10':r&&MEMWB&&!MEMWB.bub&&dest(MEMWB.q)===r?'01':'00';
+      const u=q&&!isBr(q)?srcs(q):[]; // a branch was decided in ID and does not use the ALU
+      s.fa=sel(f.rs);s.fb=sel(f.rt);
+      s.fu={A:{sel:s.fa,r:f.rs,used:u.length>0},B:{sel:s.fb,r:f.rt,used:u.length>1}};
+      const val=(port,k,r,v)=>{
+        if(k==='10'){s.exF.push({port,r,val:EXMEM.alu,from:'EX/MEM',by:EXMEM});return EXMEM.alu}
+        if(k==='01'){s.exF.push({port,r,val:MEMWB.val,from:'MEM/WB',by:MEMWB});return MEMWB.val}
+        return v};
+      if(q){let a=x.a,b=x.b;
+        if(u.length)a=val('A',s.fa,q.rs,x.a);
+        if(u.length>1)b=val('B',s.fb,q.rt,x.b);
+        if(isBr(q)||isNop(q)||isUnd(q)){x.alu=0}
+        else{const r=alu(q,a,isR(q)?b:0);x.alu=r.v;x.val=r.v;ovf=r.ovf;x.opA=a;x.opB=isR(q)?b:q.imm;if(q.op==='sw')x.sv=b}}
+    }
+    // ID
+    let nIE=null,hold=false,nextPc=pc+4,squash=false,und=false;
+    if(IFID&&!IFID.bub){const q=IFID.q,x=IFID;
+      x.a=reg[q.rs];x.b=reg[q.rt];
+      if(isUnd(q))und=true;
+      else if(isBr(q)){
+        const need=r=>{ // where does the newest value of r come from?
+          if(!r)return null;
+          if(IDEX&&!IDEX.bub&&dest(IDEX.q)===r)return {stall:IDEX.q.op==='lw'?'lw-ex':'alu-ex',by:IDEX,r};
+          if(EXMEM&&!EXMEM.bub&&dest(EXMEM.q)===r)return EXMEM.q.op==='lw'?{stall:'lw-mem',by:EXMEM,r}:{fwd:EXMEM.alu,by:EXMEM,r};
+          return null};
+        const na=need(q.rs),nb=need(q.rt),st=(na&&na.stall?na:null)||(nb&&nb.stall?nb:null);
+        if(st){hold=true;s.stall={kind:st.stall,by:st.by,r:st.r,br:x}}
+        else{
+          const a=na?na.fwd:x.a,b=nb?nb.fwd:x.b,eq=a===b,tk=q.op==='beq'?eq:!eq,ta=q.tgt in C.L?C.L[q.tgt]:C.end;
+          s.br={x,a,b,eq,taken:tk,target:ta,pc4:x.addr+4,off:(ta-(x.addr+4))/4,fa:na,fb:nb};
+          if(tk){nextPc=ta;squash=true}
+        }
+      }else{
+        const lu=IDEX&&!IDEX.bub&&IDEX.q.op==='lw'&&srcs(q).includes(dest(IDEX.q))&&dest(IDEX.q);
+        if(lu){hold=true;s.stall={kind:'load-use',by:IDEX,r:dest(IDEX.q),br:x}}
+      }
+      nIE=hold?bub('stall',x,x.q):x;
+    }else if(IFID)nIE=IFID;
+    // exceptions: the earliest instruction in program order wins (EX before ID)
+    if(adr){
+      s.exc={kind:'adr',x:EXMEM,cause:EXMEM.q.op==='lw'?4:5,epc:EXMEM.addr+4,masked:und?IFID:null,maskedOvf:ovf?IDEX:null,brIgnored:!!(s.br&&s.br.taken),fIF:inIF,fID:IFID&&!IFID.bub?IFID:null,fEX:IDEX&&!IDEX.bub?IDEX:null,fMEM:EXMEM};
+      kill(EXMEM,'MEM');kill(IDEX,'EX');kill(IFID,'ID');kill(inIF,'IF');
+      nMW=fl(EXMEM);nEM=fl(IDEX);nIE=fl(IFID);
+    }else if(ovf){
+      s.exc={kind:'ovf',x:IDEX,cause:12,epc:IDEX.addr+4,masked:und?IFID:null,brIgnored:!!(s.br&&s.br.taken),stallIgnored:!!s.stall,fIF:inIF,fID:IFID&&!IFID.bub?IFID:null,fEX:IDEX};
+      kill(IDEX,'EX');kill(IFID,'ID');kill(inIF,'IF');
+      nEM=fl(IDEX);nIE=fl(IFID);
+    }else if(und){
+      s.exc={kind:'und',x:IFID,cause:10,epc:IFID.addr+4,fIF:inIF,fID:IFID,fEX:null};
+      kill(IFID,'ID');kill(inIF,'IF');
+      nIE=fl(IFID);
+    }
+    if(s.exc){cause=s.exc.cause;epc=s.exc.epc;s.pcsrc=2;s.hold=false}
+    else{s.pcsrc=s.br&&s.br.taken?1:0;s.hold=hold;if(squash){s.flush=true;s.flushed=inIF}}
+    s.cause=cause;s.epc=epc;
+    s.ifFlush=!!(s.exc||s.flush);s.idFlush=!!s.exc;s.exFlush=!!(s.exc&&s.exc.kind!=='und');s.memFlush=!!(s.exc&&s.exc.kind==='adr');
+    log.push(s);
+    // advance
+    MEMWB=nMW;EXMEM=nEM;IDEX=nIE;
+    if(s.exc){IFID=inIF?bub('exc',inIF):null;pc=HBASE;inIF=mk(pc)}
+    else if(!hold){
+      if(squash){kill(inIF,'IF');IFID=inIF?bub('flush',inIF):null}
+      else IFID=inIF;
+      pc=nextPc;inIF=mk(pc);
+    }
+    if(!inIF&&!IFID&&!IDEX&&!EXMEM&&!MEMWB)break;
+  }
+  return {log,reg,mem,inst,cause,epc,total:log.length,runaway:c>=90};
+}
+function sameState(a,b){
+  for(let r=1;r<32;r++)if(a.reg[r]!==b.reg[r])return `$${r}: ${a.reg[r]} / ${b.reg[r]}`;
+  const ks=new Set([...Object.keys(a.mem),...Object.keys(b.mem)]);
+  for(const k of ks){const x=rd(a.mem,+k),y=rd(b.mem,+k);if(x!==y)return `Mem[${k}]: ${x} / ${y}`}
+  if(a.cause!==b.cause||a.epc!==b.epc)return `Cause/EPC: ${a.cause},${a.epc} / ${b.cause},${b.epc}`;
+  return null;
+}
+if(typeof module!=='undefined')module.exports={simulate,runSeq,sameState,text,isBr,isNop,isUnd,dest,srcs,initRegs,isR,hx,fv,HBASE};
+
+const I=(op,a,b,c,label)=>{ // R: rd,rs,rt · addi: rt,rs,imm · lw/sw: rt,imm,rs · beq/bne: rs,rt,label · und
+  const q={op,rd:0,rs:0,rt:0,imm:0};
+  if(['add','sub','and','or','slt'].includes(op)){q.rd=a;q.rs=b;q.rt=c}
+  else if(op==='addi'){q.rt=a;q.rs=b;q.imm=c}
+  else if(op==='lw'||op==='sw'){q.rt=a;q.imm=b;q.rs=c}
+  else if(op==='beq'||op==='bne'){q.rs=a;q.rt=b;q.tgt=c}
+  else if(op==='und'){label=a}
+  if(label)q.label=label;return q};
+const BIG=0x7FFFFFFF;
+const EXS=[
+ {name:'סיכון בקרה: beq שקופצת',base:0x24,regs:{1:12,3:12,7:2},
+  alt:{regs:{1:12,3:0,7:2},go:'ומה אם הקפיצה אינה מתבצעת? ($3 = 0)',back:'חזרה: הקפיצה מתבצעת ($3 = 12)',note:'אותו קוד, אבל $3 = 0. במחזור 3 המשווה מקבל 12 ו־0, הערכים שונים, ולכן הקפיצה אינה מתבצעת: PCSrc = 0 ואין שטיפה. and שכבר נטענה ממשיכה כרגיל, והתוכנית מתבצעת פקודה אחר פקודה בלי מחזור אבוד.'},
+  note:'beq שבכתובת 0x28 קופצת אל L. במחזור 3 ההכרעה מתקבלת בשלב ID, PCSrc = 1, ו־IF.Flush שוטף את and שכבר נטענה.',
+  prog:[I('sub',10,4,8),I('beq',1,3,'L'),I('and',12,2,5),I('or',13,2,6),I('add',14,4,2),I('lw',4,50,7,'L')]},
+ {name:'סיכון נתונים: העברה קדימה ו־load-use',base:0x40,regs:{},
+  note:'אין כאן branch. הפקודה and קוראת את $2 מיד אחרי lw שכותבת אותו: השהיה של מחזור אחד, ואז העברה קדימה מ־MEM/WB. בהמשך or מקבלת את $4 מ־EX/MEM, ו־add מקבלת שני ערכים בהעברה קדימה באותו מחזור.',
+  prog:[I('lw',2,20,1),I('and',4,2,5),I('or',8,4,6),I('add',9,8,4),I('sw',9,12,2)]},
+ {name:'חריגה: גלישה אריתמטית',base:0x40,regs:{1:BIG},
+  note:'ב־add שבכתובת 0x4C יש גלישה ($1 = 0x7FFFFFFF). הגלישה מתגלה בשלב EX במחזור 6: שלושת אותות ה־Flush עולים, EPC מקבל 0x50, Cause מקבל 12, וה־PC מקבל 0x80000180. הפקודות שלפני add מסתיימות כרגיל.',
+  prog:[I('sub',11,2,4),I('and',12,2,5),I('or',13,2,6),I('add',1,2,1),I('slt',15,6,7),I('lw',16,50,7)]},
+ {name:'חריגה: פקודה לא מוגדרת',base:0x100,regs:{},
+  note:'הקידוד שבכתובת 0x108 אינו מוגדר. החריגה מתגלה בשלב ID במחזור 4. עולים רק IF.Flush ו־ID.Flush, ו־sub שבשלב EX ממשיכה כרגיל ואף מקבלת את $5 בהעברה קדימה באותו מחזור.',
+  prog:[I('add',5,6,7),I('sub',8,5,9),I('und'),I('or',10,5,8),I('lw',11,0,10)]},
+ {name:'שתי חריגות באותו מחזור',base:0x40,regs:{1:BIG},
+  note:'במחזור 6 מתגלות גלישה ב־add שבשלב EX ופקודה לא מוגדרת בשלב ID. מטופלת החריגה של הפקודה המוקדמת יותר, כלומר הגלישה: Cause = 12 ו־EPC = 0x50. הפקודה הלא מוגדרת נשטפת, והחריגה שלה אינה נרשמת.',
+  prog:[I('sub',11,2,4),I('and',12,2,5),I('or',13,2,6),I('add',1,2,1),I('und'),I('lw',16,50,7)]},
+ {name:'בקרה וחריגה: פקודה לא מוגדרת שנשטפת',base:0x24,regs:{1:12,3:12},
+  note:'אחרי beq שקופצת נמצא קידוד לא מוגדר. במחזור 3 הוא עדיין בשלב IF, ו־IF.Flush של ה־branch שוטף אותו לפני שפוענח. לכן אין חריגה: חריגה נרשמת רק לפקודה שבאמת מתבצעת.',
+  prog:[I('sub',10,4,8),I('beq',1,3,'L'),I('und'),I('or',13,2,6),I('add',14,4,2,'L'),I('slt',15,14,7)]},
+ {name:'הכול יחד',base:0x40,regs:{},mem:{16:0x7FFFFFF0},
+  note:'lw טוענת ערך גדול ל־$2, ו־add שאחריה קוראת אותו: השהיית load-use במחזור 3. במחזור 5 קורים שלושה דברים יחד: add מקבלת את $2 בהעברה קדימה מ־MEM/WB לשתי הכניסות, ה־ALU מגלה גלישה, ו־beq שבשלב ID מכריעה שהקפיצה מתבצעת. החריגה גוברת: PCSrc = 2, והפקודות add, beq ו־or נשטפות.',
+  prog:[I('lw',2,0,4),I('add',3,2,2),I('beq',5,5,'L'),I('or',6,2,7),I('sub',8,2,1,'L')]},
+ {name:'add לפני beq',extra:true,base:0x24,regs:{3:16},
+  note:'add כותבת את $1, ו־beq שאחריה צריכה אותו כבר בשלב ID: השהיה של מחזור אחד, ואז העברה קדימה אל המשווה. הקפיצה מתבצעת ו־or נשטפת. בכתובת היעד, and מקבלת את $7 מ־sub בהעברה קדימה רגילה בשלב EX.',
+  prog:[I('add',1,2,2),I('beq',1,3,'L'),I('or',5,1,2),I('slt',6,5,1),I('sub',7,1,2,'L'),I('and',8,7,1)]},
+ {name:'lw לפני beq',extra:true,base:0x24,regs:{3:32},
+  note:'lw כותבת את $1, ו־beq הצמודה אליה צריכה אותו כבר בשלב ID. הנתון נקרא מהזיכרון רק בסוף שלב MEM, ולכן נדרשות שתי השהיות: במחזור 3 (lw בשלב EX) ובמחזור 4 (lw בשלב MEM). במחזור 5 lw בשלב WB כותבת את $1 בחצי הראשון של המחזור, ו־beq קוראת אותו ממקבץ האוגרים בחצי השני, בלי העברה קדימה. גם קו העברה מ־MEM/WB אל המשווה לא היה חוסך כאן השהיה: הנתון יוצא מהזיכרון רק בסוף שלב MEM, ובמחזור שאחריו WB ממילא כותב אותו לאוגר בחצי הראשון. הקפיצה מתבצעת ו־or נשטפת.',
+  prog:[I('lw',1,8,2),I('beq',1,3,'L'),I('or',5,1,2),I('slt',6,5,1),I('sub',7,1,2,'L')]},
+ {name:'חריגה: כתובת לא חוקית',extra:true,base:0x40,regs:{},
+  note:'lw שבכתובת 0x44 ניגשת לכתובת 4 + 6 = 10, שאינה כפולה של 4. הכתובת מחושבת בשלב EX, והחריגה מתגלה רק בשלב MEM, במחזור 5. זו החריגה המאוחרת ביותר בצנרת: עולים ארבעה אותות Flush, ונשטפות lw עצמה ושלוש הפקודות שאחריה. EPC מקבל 0x48 ו־Cause מקבל 4. רק sub שבשלב WB מסתיימת.',
+  prog:[I('sub',11,2,4),I('lw',5,6,1),I('or',13,2,6),I('slt',15,6,7),I('sw',13,8,2)]}
+];
+if(typeof module!=='undefined')module.exports={EXS,I};
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const en=s=>`<span class="en">${esc(s)}</span>`;
+const STG=['IF','ID','EX','MEM','WB'],CX=[209,660,1024,1250,1445];
+const S={p:0,t:.0001,until:1,playing:false};
+let R,E,cur=null,lastKey='';
+const compact=q=>text(q).replace(/,\s+/g,',');
+const mn=q=>isUnd(q)?'???':q.op;
+const oS=k=>k<0?`(${k})`:String(k);
+const isB=v=>!!(v&&v.bub),real=v=>!!(v&&!v.bub);
+const col=v=>isB(v)?(v.why==='exc'?'var(--exc)':'var(--stall)'):v.q.h?'var(--i4)':isUnd(v.q)?'var(--i3)':`var(--i${[0,1,2,5,0,1,2,5][v.i%8]})`;
+const bcol=v=>v.why==='exc'?'var(--exc)':'var(--stall)',bbg=v=>v.why==='exc'?'var(--excbg)':'var(--stallbg)';
+
+// overlay paths, in the coordinates of the scaled group #F
+const OV={
+  fEMA:['M1694 870V997H1225V582H1261','--fw1'], fEMB:['M1694 870V997H1225V744H1261','--fw1'],
+  fMWA:['M1952 668H1990V1010H1210V550H1261','--fw2'], fMWB:['M1952 668H1990V1010H1210V712H1261','--fw2'],
+  fwc:['M1694 870V997H935V647H942','--fw1'],
+  hPC:['M605 97H265V628','--stall'], hIF:['M640 128V165H577V460','--stall'], hSt:['M821 97H1005V150H1028','--stall'],
+  hSel:['M1072 160H1095V251','--stall'], hZ:['M1048 300H1078','--stall'], hOut:['M1110 285H1125V453H1133','--stall'],
+  eq:['M1004 647H1012V570H1023','--br'], brl:['M820 279V295H1015V545H1023','--br'],
+  tk:['M1072 558H1097V400H181','--br'], psB:['M181 400V610','--br'], tgt:['M978 497H1053V368H124V668H163','--br'],
+  flB:['M560 400V418','--br'], flO:['M553 457V461','--br'], pcin:['M197 668H235','--br'],
+  xUnd:['M778 213V197H1350V142','--exc'], xOvf:['M1490 585H1510V142','--exc'],
+  xPC:['M1405 54V14H181V400','--exc'], xPS:['M181 400V610','--exc'], xIF:['M546 14V418','--exc'], xFO:['M553 457V461','--exc'],
+  xID:['M1330 112H985V170H1028','--exc'], xSel:['M1072 160H1095V251','--exc'], xZ:['M1048 300H1078','--exc'], xOut:['M1110 285H1125V453H1133','--exc'],
+  xEX:['M1543 140V350','--exc'], xEZ:['M1505 405H1526','--exc'], xEO:['M1558 390H1573V453H1586','--exc'],
+  xCa:['M1372 140V258H1364','--exc'], xEp:['M1393 140V326H1364','--exc'],
+  xSI:['M1042 452V312H1193','--exc'], xSE:['M1167 492H1181V340H1193','--exc'], xSO:['M1219 326H1238','--exc'], xS2:['M1588 492H1187V360H1193','--exc'],
+  xH:['M138 700H163','--exc'], xPin:['M197 668H235','--exc'],
+  xAdr:['M1790 562V97H1622','--exc'], xMEM:['M1620 120H1864V430','--exc']
+};
+const LEN={};
+(function(){const g=$('ov');for(const k in OV){const p=document.createElementNS(NS,'path');p.id='o'+k;p.setAttribute('class','ov');p.setAttribute('d',OV[k][0]);p.style.stroke=`var(${OV[k][1]})`;p.style.display='none';if(k==='fwc')p.style.strokeDasharray='';g.appendChild(p)}})();
+
+const chipEls=new Map();
+function chips(o){
+  const g=$('chips'),seen=new Set();
+  STG.forEach((nm,k)=>{const v=o[nm];if(!v)return;const key=String(v.id);seen.add(key);
+    let el=chipEls.get(key);
+    if(!el){el=document.createElementNS(NS,'g');el.setAttribute('class','chip');const b=isB(v);
+      // one line, tight operand spacing, as large as the 184px chip allows
+      const lab=b?`bubble (${v.f?mn(v.was.q):'nop'})`:compact(v.q),fs=23,fit=0.6*fs*lab.length>176?' textLength="176" lengthAdjust="spacingAndGlyphs"':'';
+      el.innerHTML=`<rect x="-92" y="860" width="184" height="56" rx="10" fill="${b?bbg(v):col(v)}" ${b?`stroke="${bcol(v)}" stroke-width="2" stroke-dasharray="5 4"`:''}/><text y="897" text-anchor="middle" font-size="${fs}"${fit} font-weight="700" style="fill:${b?'var(--ink)':'var(--chipink)'}">${esc(lab)}</text>`;
+      el.style.transform=`translate(${b?CX[k]:-150}px,0)`;el.style.opacity=b?0:1;g.appendChild(el);el.getBoundingClientRect();chipEls.set(key,el);}
+    el.style.transform=`translate(${CX[k]}px,0)`;el.style.opacity=1;});
+  for(const[key,el]of chipEls)if(!seen.has(key)){if(el.dataset.fl!=='1')el.style.transform='translate(1680px,0)';el.style.opacity=0;const e=el;setTimeout(()=>{if(chipEls.get(key)===e&&e.style.opacity==='0'){e.remove();chipEls.delete(key)}},700);}
+}
+const tint=(id,v)=>{$(id).style.fill=!v?'':isB(v)?bbg(v):`color-mix(in srgb, ${col(v)} 24%, var(--panel))`};
+const ctlBox=(ids,v)=>ids.forEach(id=>{const b=isB(v);$(id).style.fill=!v?'':b?bcol(v):`color-mix(in srgb, ${col(v)} 30%, var(--panel))`;$(id).style.stroke=b?bcol(v):'';
+  const t=$(id+'t');if(!t.dataset.o)t.dataset.o=t.textContent;t.textContent=b?'0':t.dataset.o;t.style.fill=b?'var(--chipink)':''});
+const hot=(id,on,color,w)=>{$(id).style.stroke=on?color:'';$(id).style.strokeWidth=on?(w||5.5):''};
+
+function setupPulse(c){
+  const s=R.log[c-1],o=s.occ,x=s.exc;cur=s;
+  // flushed instructions fade where they stand instead of sliding out
+  if(c>1){const pv=R.log[c-2],fl=pv.exc?[pv.exc.fIF,pv.exc.fID,pv.exc.fEX,pv.exc.fMEM]:pv.flush?[pv.flushed]:[];
+    for(const v of fl)if(v){const el=chipEls.get(String(v.id));if(el)el.dataset.fl='1'}}
+  chips(o);
+  tint('cPC',o.IF);tint('cIM',o.IF);tint('cA4',o.IF);
+  for(const id of['cRF','cEQ','cAB','cSE','cSL'])tint(id,o.ID);
+  for(const id of['cALU','cMA','cMB','cMS','cRD'])tint(id,o.EX);
+  tint('cDM',o.MEM);tint('cWM',o.WB);
+  ctlBox(['xW1','xM1','xE1'],o.EX);ctlBox(['xW2','xM2'],o.MEM);ctlBox(['xW3'],o.WB);
+  const d=real(o.ID)?o.ID:null,dq=d?d.q:null,br=s.br,st=x?null:s.stall;s.st=st;
+  const T=(id,base,v)=>$(id).textContent=v===null||v===undefined?base:`${base} = ${v}`;
+  T('lPC','PC',o.IF?hx(s.pc):null);T('lPC4','PC+4',d?hx(d.addr+4):null);
+  T('lTgt','branch target',br?hx(br.target):null);
+  $('lEq').textContent=br?`${fv(br.a)} ${br.eq?'=':'≠'} ${fv(br.b)}`:'';
+  T('tBranch','Branch',d?(isBr(dq)?1:0):null);T('tTaken','branch taken',br?(br.taken?1:0):d?(isBr(dq)&&s.stall?'?':0):null);
+  T('tPCSrc','PCSrc',s.pcsrc);T('tIFF','IF.Flush',s.ifFlush?1:0);T('tIDF','ID.Flush',s.idFlush?1:0);T('tEXF','EX.Flush',s.exFlush?1:0);T('tMEMF','MEM.Flush',s.memFlush?1:0);
+  T('tPCW','PCWrite',st?0:1);T('tIFW','IF/IDWrite',st?0:1);T('tStall','stall',st?1:0);
+  $('tFW').textContent=o.EX?`A = ${s.fa} · B = ${s.fb}`:'';
+  $('tS2').textContent=x&&x.kind==='adr'?'EX/MEM.PC+4':'';T('tCause','Cause',s.cause);T('tEPC','EPC',s.epc===null?null:hx(s.epc));
+  $('mxP').setAttribute('y1',[636,668,700][s.pcsrc]);$('mxP').style.stroke=s.pcsrc===2?'var(--exc)':s.pcsrc?'var(--br)':'var(--shape)';
+  $('tClock').textContent='Clock cycle '+c;
+  hot('cHDU',!!st,'var(--stall)');hot('cOR',!!(st||s.idFlush),st?'var(--stall)':'var(--exc)');hot('cSM',!!(st||s.idFlush),st?'var(--stall)':'var(--exc)',5);
+  hot('cAND',!!br,'var(--br)');hot('cEQ',!!br,'var(--br)');hot('cORF',s.ifFlush,x?'var(--exc)':'var(--br)');
+  hot('cXD',!!x,'var(--exc)',6);hot('cCause',!!x,'var(--exc)',6);hot('cEPC',!!x,'var(--exc)',6);hot('cEM',!!x,'var(--exc)',5);hot('cXM',s.exFlush,'var(--exc)',5);
+  hot('cFU',s.exF.length>0,'var(--fw1)');hot('cPM',s.pcsrc>0,s.pcsrc===2?'var(--exc)':'var(--br)',5);
+  hot('rIFID',s.ifFlush,x?'var(--exc)':'var(--br)',5);hot('rIDEX',s.idFlush,'var(--exc)',5);hot('rEXMEM',s.exFlush,'var(--exc)',5);hot('rMEMWB',s.memFlush,'var(--exc)',5);
+  // ---- checks table
+  const row=(n,cls,cond,res)=>`<tr class="${cls}"><td>${n}</td><td>${cond}</td><td>${res}</td></tr>`;
+  const hd=t=>`<tr class="hd"><td colspan="3">${t}</td></tr>`;
+  const e=real(o.EX)?o.EX:null,bubName=v=>v.f?mn(v.was.q):'nop';
+  let h=hd(`יחידת ההעברה קדימה (${e?esc(text(e.q))+' בשלב EX':isB(o.EX)?'bubble ('+esc(bubName(o.EX))+') בשלב EX':'אין פקודה בשלב EX'})`);
+  for(const port of['A','B']){const f=s.fu&&s.fu[port],fld=port==='A'?'Rs':'Rt';
+    if(!f){h+=row(port,'','—','—');continue}
+    const from=f.sel==='10'?'EX/MEM':'MEM/WB',cs=(f.sel==='10'?'1':'2')+(port==='A'?'a':'b');
+    if(f.sel!=='00')h+=row(port,f.used?(f.sel==='10'?'y1':'y2'):'',`${cs}: ${from}.RegWrite · ${from}.Rd = ID/EX.${fld} = ${R$(f.r)}${f.used?'':' · not used'}`,`Forward${port} = ${f.sel}`);
+    else h+=row(port,'',`no match for ID/EX.${fld} = ${R$(f.r)}`,`Forward${port} = 00`)}
+  h+=hd('יחידת איתור הסיכונים');
+  if(s.stall){const k=s.stall.kind,by=s.stall.by.q;
+    h+=row('H',x?'':'y4',k==='load-use'?`ID/EX.MemRead = 1 · ID/EX.Rt (${R$(s.stall.r)}) is a source of ${esc(mn(dq))}`
+      :`${esc(mn(dq))} needs ${R$(s.stall.r)} in ID · ${esc(mn(by))} is in ${k==='lw-mem'?'MEM':'EX'}`,x?'flush wins':'stall');
+  }else h+=row('H','','no hazard · PCWrite = 1 · IF/IDWrite = 1','—');
+  h+=hd(`ההכרעה על ה־branch (${d?esc(text(dq))+' בשלב ID':'אין פקודה בשלב ID'})`);
+  if(br){const q=br.x.q,ne=q.op==='bne',w=br.taken&&!x;
+    h+=row('=','',`${R$(q.rs)} (${fv(br.a)}) ${br.eq?'=':'≠'} ${R$(q.rt)} (${fv(br.b)})`,'equal = '+(br.eq?1:0));
+    h+=row('BR',w?'y3':'',`${q.op}: Branch = 1 · ${ne?'not equal':'equal'} = ${br.taken?1:0} · target = ${hx(br.pc4)} + ${oS(br.off)}×4 = ${hx(br.target)}`,x&&br.taken?'exception wins':'PCSrc = '+(br.taken?1:0));
+    h+=row('FL',s.flush?'y3':'',`branch taken → IF.Flush${s.flush&&s.flushed?' · '+esc(text(s.flushed.q))+' → nop':''}`,s.flush?'flush':'—');
+  }else h+=row('BR','',d&&isBr(dq)?'waiting for the operand':d?'not a branch · Branch = 0':'—','—');
+  h+=hd('חריגות');
+  const ovfQ=e&&['add','sub','addi'].includes(e.q.op),isA=x&&x.kind==='adr',isO=x&&x.kind==='ovf',ovfNow=isO||(isA&&x.maskedOvf),undNow=d&&isUnd(dq),m=real(o.MEM)?o.MEM:null;
+  h+=row('ID',undNow?(x.kind==='und'?'y5':''):'',d?(undNow?'undefined instruction: the opcode is not recognized':'the opcode is defined'):'—',undNow?(x.kind==='und'?'Cause = 10':'flushed'):'—');
+  h+=row('EX',isO?'y5':'',e?(ovfQ?`${e.q.op}: ${fv(e.opA)} ${e.q.op==='sub'?'−':'+'} ${fv(e.opB)}${ovfNow?' · signed overflow':' · no overflow'}`:`${esc(mn(e.q))} cannot overflow`):'—',isO?'Cause = 12':ovfNow?'flushed':'—');
+  h+=row('MEM',isA?'y5':'',m?(s.ma?`${m.q.op}: address ${s.ma.a} ${s.ma.ok?'is a multiple of 4':'is not a multiple of 4'}`:`${esc(mn(m.q))} does not access memory`):'—',isA?'Cause = '+x.cause:'—');
+  if(x){h+=row('FL','y5',`IF.Flush = 1 · ID.Flush = 1 · EX.Flush = ${s.exFlush?1:0} · MEM.Flush = ${s.memFlush?1:0}`,'flush');
+    h+=row('EPC','y5',`${isA?'EX/MEM':isO?'ID/EX':'IF/ID'}.PC+4 = ${hx(x.x.addr)} + 4`,'EPC = '+hx(x.epc));
+    h+=row('PC','y5','PCSrc = 2','PC = '+hx(HBASE))}
+  $('checks').innerHTML=h;
+  // ---- story
+  const L=[],nm=v=>en(mn(v.q));
+  if(x&&x.kind==='ovf')for(const f of s.exF)L.push([f.from==='EX/MEM'?'k1':'k2',`העברה קדימה בשלב ${en('EX')}: ${en(R$(f.r)+' = '+fv(f.val))} שכתבה ${en(mn(f.by.q))} מגיע מ־${en(f.from)} אל כניסה ${f.from==='EX/MEM'?2:1} של המרבב ${en('Forward'+f.port)} (${en('Forward'+f.port+' = '+(f.from==='EX/MEM'?'10':'01'))}, מקרה ${en((f.from==='EX/MEM'?'1':'2')+(f.port==='A'?'a':'b'))}).`]);
+  if(x){
+    const fl=[x.fMEM&&`${nm(x.fMEM)} שבשלב ${en('MEM')}`,x.fEX&&`${nm(x.fEX)} שבשלב ${en('EX')}`,x.fID&&`${nm(x.fID)} שבשלב ${en('ID')}`,x.fIF&&`${nm(x.fIF)} שבשלב ${en('IF')}`].filter(Boolean);
+    const join=a=>a.length>1?a.slice(0,-1).join(', ')+' ו־'+a[a.length-1]:a[0];
+    if(x.kind==='adr'){const mq=x.x.q;
+      L.push(['k5',`כתובת לא חוקית: ${nm(x.x)} שבשלב ${en('MEM')} ניגשת לזיכרון בכתובת ${en(R$(mq.rs)+' + '+mq.imm+' = '+s.ma.a)}, שאינה כפולה של 4. הזיכרון אינו ${mq.op==='lw'?'נקרא':'נכתב'}, והאות ${en('invalid address')} מגיע אל ${en('Exception detection')}.`]);
+      if(x.maskedOvf||x.masked)L.push(['k5',`באותו מחזור מתגלה חריגה נוספת בשלב מוקדם יותר של הצנרת. מטופלת החריגה של הפקודה שנכנסה לצנרת ראשונה, כלומר זו שבשלב ${en('MEM')}. הפקודה האחרת נשטפת, והחריגה שלה אינה נרשמת.`]);
+      if(x.brIgnored)L.push(['k3',`${nm(s.br.x)} שבשלב ${en('ID')} הכריעה שהקפיצה מתבצעת, אבל החריגה גוברת: ${nm(s.br.x)} נשטפת, וה־${en('PC')} מקבל את כתובת ה־${en('handler')}.`]);
+      L.push(['k5',`עולים ארבעה אותות: ${en('IF.Flush')}, ${en('ID.Flush')}, ${en('EX.Flush')} ו־${en('MEM.Flush')}. ${join(fl)} הופכות לבועות. ${en('MEM.Flush')} מאפס את הבקרות שנכנסות ל־${en('MEM/WB')}, ולכן הפקודה החורגת אינה כותבת לאוגר.`]);
+    }else if(x.kind==='ovf'){
+      L.push(['k5',`חריגת גלישה: ה־${en('ALU')} מחשב בשלב ${en('EX')} את ${en(`${fv(e.opA)} ${e.q.op==='sub'?'−':'+'} ${fv(e.opB)}`)} עבור ${nm(x.x)}, והתוצאה חורגת מתחום המספרים בסימן של 32 סיביות (גלישה בחיבור בסימן). האות ${en('overflow')} מגיע אל ${en('Exception detection')}.`]);
+      if(x.masked)L.push(['k5',`באותו מחזור מתגלה גם פקודה לא מוגדרת בשלב ${en('ID')}. מטופלת החריגה של הפקודה שנכנסה לצנרת מוקדם יותר, כלומר הגלישה. הפקודה הלא מוגדרת נשטפת, והחריגה שלה אינה נרשמת.`]);
+      if(x.brIgnored)L.push(['k3',`${nm(s.br.x)} שבשלב ${en('ID')} הכריעה שהקפיצה מתבצעת, אבל החריגה גוברת: ${nm(s.br.x)} נמצאת אחרי הפקודה החורגת ולכן נשטפת, וה־${en('PC')} מקבל את כתובת ה־${en('handler')} ולא את כתובת היעד.`]);
+      L.push(['k5',`עולים ${en('IF.Flush')}, ${en('ID.Flush')} ו־${en('EX.Flush')}: ${join(fl)} הופכות לבועות. הפקודה החורגת אינה כותבת לאוגר.`]);
+    }else{
+      L.push(['k5',`פקודה לא מוגדרת: יחידת הבקרה אינה מזהה את ה־${en('opcode')} של הפקודה שבשלב ${en('ID')} (כתובת ${en(hx(x.x.addr))}), והאות ${en('undefined instruction')} מגיע אל ${en('Exception detection')}.`]);
+      L.push(['k5',`עולים ${en('IF.Flush')} ו־${en('ID.Flush')} בלבד: ${join(fl)} הופכות לבועות. ${en('EX.Flush')} נשאר 0${e?`, כי ${nm(e)} שבשלב ${en('EX')} נכנסה לפני הפקודה החורגת וצריכה להסתיים`:''}.`]);
+    }
+    L.push(['k5',`${en('EPC ← '+hx(x.epc))} (הכתובת ${en(hx(x.x.addr))} של הפקודה החורגת ועוד 4), ${en('Cause ← '+x.cause)}, ו־${en('PCSrc = 2')}: ה־${en('PC')} מקבל את ${en(hx(HBASE))}.`]);
+    const before=[x.kind!=='adr'&&real(o.MEM)&&`${nm(o.MEM)} שבשלב ${en('MEM')}`,real(o.WB)&&`${nm(o.WB)} שבשלב ${en('WB')}`,x.kind==='und'&&e&&`${nm(e)} שבשלב ${en('EX')}`].filter(Boolean);
+    if(before.length)L.push(['',`${join(before)} ${before.length>1?'נכנסו':'נכנסה'} לצנרת לפני הפקודה החורגת, ולכן ${before.length>1?'הן מסתיימות':'היא מסתיימת'} כרגיל.`]);
+  }
+  if(br&&!(x&&x.brIgnored)&&!(x&&x.kind==='adr')){const q=br.x.q,cmp=`${en(R$(q.rs)+' = '+fv(br.a))} ו־${en(R$(q.rt)+' = '+fv(br.b))}`;
+    if(br.fa||br.fb){const f=br.fa||br.fb;L.push(['k1',`העברה קדימה אל שלב ${en('ID')}: הערך ${en(R$(f.r)+' = '+fv(f.fwd))} שחישבה ${en(mn(f.by.q))} מועבר מ־${en('EX/MEM')} אל המשווה.`])}
+    if(s.wr&&(s.wr.r===q.rs||s.wr.r===q.rt)&&!br.fa&&!br.fb)L.push(['',`${en(mn(s.wr.x.q))} שבשלב ${en('WB')} כותבת את ${en(R$(s.wr.r))} בחצי הראשון של המחזור, ו־${en(mn(q))} קוראת אותו ממקבץ האוגרים בחצי השני. אין צורך בהעברה קדימה.`]);
+    if(br.taken&&!x){
+      L.push(['k3',`ההכרעה: ${en(mn(q))} בשלב ${en('ID')}. המשווה מקבל ${cmp}, ${br.eq?'הערכים שווים':'הערכים שונים'}, ולכן הקפיצה מתבצעת. ${en('PCSrc = 1')}: המרבב של ה־${en('PC')} בוחר את ${en('branch target = '+hx(br.pc4)+' + '+oS(br.off)+'×4 = '+hx(br.target))}.`]);
+      L.push(['k3',s.flushed?`${en('IF.Flush = 1')}: הפקודה ${nm(s.flushed)} שנטענה בשלב ${en('IF')} נשטפת והופכת ל־${en('nop')} (בועה). המחיר: מחזור שעון אחד.${isUnd(s.flushed.q)?` הקידוד הלא מוגדר נשטף לפני שפוענח, ולכן אין חריגה.`:''}`:`${en('IF.Flush = 1')}, אבל בשלב ${en('IF')} אין פקודה לשטוף.`]);
+    }else if(!x)L.push(['',`ההכרעה: ${en(mn(q))} בשלב ${en('ID')}. המשווה מקבל ${cmp}, ${br.eq?'הערכים שווים':'הערכים שונים'}, ולכן הקפיצה אינה מתבצעת. ${en('PCSrc = 0')}: ה־${en('PC')} ממשיך ל־${en('PC+4')}, ואין שטיפה.`]);
+  }
+  if(st){const k=st.kind,by=st.by.q,r=en(R$(st.r)),tail=` היחידה מורידה את ${en('PCWrite')} ואת ${en('IF/IDWrite')} ל־0, ואפסים נכנסים לשדות ${en('WB')}, ${en('M')}, ${en('EX')} של ${en('ID/EX')}.`;
+    if(k==='load-use')L.push(['k4',`סיכון ${en('load-use')}: ${en('lw')} בשלב ${en('EX')} כותבת את ${r}, ו־${en(mn(dq))} שבשלב ${en('ID')} קוראת אותו. הנתון ייקרא מהזיכרון רק בסוף ${en('MEM')}, ולכן השהיה של מחזור אחד.`+tail]);
+    else if(k==='alu-ex')L.push(['k4',`סיכון נתונים ב־${en('branch')}: ${en(mn(dq))} צריכה את ${r} כבר בשלב ${en('ID')}, אבל ${en(mn(by))} שכותבת אותו נמצאת רק בשלב ${en('EX')} והתוצאה עוד לא מוכנה. השהיה של מחזור אחד.`+tail]);
+    else L.push(['k4',`סיכון נתונים ב־${en('branch')}: ${en(mn(dq))} צריכה את ${r} כבר בשלב ${en('ID')}, אבל ${en('lw')} שכותבת אותו נמצאת בשלב ${en(k==='lw-mem'?'MEM':'EX')}, והנתון ייקרא מהזיכרון רק בסוף ${en('MEM')}. ${k==='lw-ex'?'נדרשות שתי השהיות, וזו הראשונה':'זו ההשהיה השנייה'}.`+tail]);
+  }
+  if(!(x&&x.kind==='ovf'))for(const f of s.exF)L.push([f.from==='EX/MEM'?'k1':'k2',`העברה קדימה בשלב ${en('EX')}: ${en(R$(f.r)+' = '+fv(f.val))} שכתבה ${en(mn(f.by.q))} מגיע מ־${en(f.from)} אל כניסה ${f.from==='EX/MEM'?2:1} של המרבב ${en('Forward'+f.port)} (${en('Forward'+f.port+' = '+(f.from==='EX/MEM'?'10':'01'))}, מקרה ${en((f.from==='EX/MEM'?'1':'2')+(f.port==='A'?'a':'b'))}).`]);
+  if(c>1){const pv=R.log[c-2];
+    if(pv.exc){L.push(['k5',`${o.IF?`בשלב ${en('IF')} נטענת ${nm(o.IF)} מכתובת ${en(hx(HBASE))}: הפקודה הראשונה של ה־${en('exception handler')}. `:''}בשלבים ${en(pv.exc.kind==='adr'?'ID, EX, MEM, WB':pv.exc.kind==='ovf'?'ID, EX, MEM':'ID, EX')} נמצאת בועה במקום כל פקודה שנשטפה: כל הבקרות שלה 0, ולכן הבועות אינן משנות אוגרים או זיכרון. פקודה ותיקה יותר שעדיין בצנרת מסתיימת כרגיל.`])}
+    else if(pv.flush){L.push(['k3',`בשלב ${en('ID')} נמצאת בועה (${en('nop')}) במקום ${pv.flushed?nm(pv.flushed):''} שנשטפה.${o.IF?` בשלב ${en('IF')} נטענת ${nm(o.IF)} מכתובת היעד ${en(hx(o.IF.addr))}.`:''}`])}
+    else if(pv.stall&&isB(o.EX))L.push(['k4',`בשלב ${en('EX')} נמצאת בועה: פקודת רפאים של ${nm(o.EX.was)}, שכל הבקרות שלה ב־${en('ID/EX')} הן 0. ${nm(o.EX.was)} עצמה, שהושהתה, מפוענחת שוב בשלב ${en('ID')}.`]);
+  }
+  if(s.fu&&!x){const idle=['A','B'].filter(p=>s.fu[p].sel!=='00'&&!s.fu[p].used);
+    if(idle.length){const v=o.EX,why=isB(v)?`בשלב ${en('EX')} נמצאת בועה, ואיש אינו משתמש בתוצאה שלה`:isBr(v.q)?`${nm(v)} הוכרעה כבר בשלב ${en('ID')} ואינה משתמשת ב־${en('ALU')}`:`ב־${nm(v)} השדה ${en('Rt')} הוא אוגר היעד, וה־${en('ALU')} מקבל את הערך המיידי`;
+      L.push(['',`העברת סרק: ${idle.map(p=>en('Forward'+p+' = '+s.fu[p].sel)+' (מקרה '+en((s.fu[p].sel==='10'?'1':'2')+(p==='A'?'a':'b'))+')').join(' ו־')}, כי היעד של פקודה קודמת זהה לשדה שנשאר ב־${en('ID/EX')}. אין לכך השפעה: ${why}.`])}}
+  if(x&&x.kind==='adr'){}else if(s.mr)L.push(['',`${nm(o.MEM)} קוראת מהזיכרון: ${en('Mem['+s.mr.a+'] = '+fv(s.mr.v))}.`]);
+  if(s.mw)L.push(['',`${nm(o.MEM)} כותבת לזיכרון: ${en('Mem['+s.mw.a+'] ← '+fv(s.mw.v))}.`]);
+  if(s.wr)L.push(['',`${en(mn(s.wr.x.q))} כותבת את ${en(R$(s.wr.r)+' = '+fv(s.wr.val))} למקבץ האוגרים.`]);
+  if(!L.length)L.push(['','במחזור הזה אין אירוע מיוחד: הפקודות מתקדמות שלב אחד.']);
+  $('storyH').textContent=`מה קורה במחזור ${c}`;
+  $('story').innerHTML=L.map(([k,t])=>`<li class="${k}">${t}</li>`).join('');
+  $('cycLabel').textContent=`מחזור ${c} מתוך ${R.total}`;
+  // ---- processor state up to the end of this cycle
+  const regs=new Map(),mems=new Map();
+  for(let i=0;i<c;i++){const z=R.log[i];if(z.wr)regs.set(z.wr.r,[z.wr.val,i+1]);if(z.mw)mems.set(z.mw.a,[z.mw.v,i+1])}
+  const nx=c<R.total?R.log[c].pc:s.pc+4;
+  let sh=`<tr class="${x||s.pcsrc===1?'now':''}"><td>PC → next</td><td>${hx(s.pc)} → ${hx(nx)}${nx===s.pc?' (stall)':''}</td></tr>`;
+  sh+=`<tr class="${x?'now':''}"><td>Cause</td><td>${s.cause===null?'—':s.cause+' ('+({4:'invalid address, lw',5:'invalid address, sw',10:'undefined instruction',12:'overflow'})[s.cause]+')'}</td></tr><tr class="${x?'now':''}"><td>EPC</td><td>${s.epc===null?'—':hx(s.epc)}</td></tr>`;
+  for(const[r,[v,at]]of[...regs].sort((a,b)=>a[0]-b[0]))sh+=`<tr class="${at===c?'now':''}"><td>${R$(r)}</td><td>${fv(v)}</td></tr>`;
+  for(const[a,[v,at]]of mems)sh+=`<tr class="${at===c?'now':''}"><td>Mem[${a}]</td><td>${fv(v)}</td></tr>`;
+  $('state').innerHTML=sh;
+  document.querySelectorAll('#code tr[data-a]').forEach(tr=>{const a=+tr.dataset.a,k=STG.find(n=>real(o[n])&&o[n].addr===a);tr.style.background=k?`color-mix(in srgb, ${col(o[k])} 26%, transparent)`:'';tr.lastElementChild.textContent=k||''});
+  document.querySelectorAll('#time .cur').forEach(el=>el.classList.remove('cur'));
+  document.querySelectorAll(`#time [data-c="${c}"]`).forEach(el=>el.classList.add('cur'));
+  const cc=document.querySelector(`#time th[data-c="${c}"]`);if(cc&&$('pTime').offsetParent){const sc=$('pTime').querySelector('.scroll');const r=cc.getBoundingClientRect(),q=sc.getBoundingClientRect();if(r.right>q.right||r.left<q.left)sc.scrollLeft+=r.left-q.left-200}
+}
+const clamp=x=>Math.max(0,Math.min(1,x));
+const len=k=>LEN[k]||(LEN[k]=$('o'+k).getTotalLength());
+function draw(k,on,p){const el=$('o'+k);if(!on){el.style.display='none';return}el.style.display='';if(k==='fwc'||k==='xS2'){el.style.strokeDasharray='18 12';el.style.strokeDashoffset=0;el.style.opacity=p;return}const L=len(k);el.style.strokeDasharray=L;el.style.strokeDashoffset=L*(1-p)}
+function frame(){
+  const t=Math.max(.0001,Math.min(S.t,R.total)),c=Math.ceil(t),f=t-(c-1),key=c+'/'+S.p;
+  if(key!==lastKey){lastKey=key;setupPulse(c)}
+  const s=cur,br=s.br,x=s.exc,st=s.st,k1=clamp((f-.12)/.28),k2=clamp((f-.42)/.3),k3=clamp((f-.74)/.2);
+  const F=(port,from)=>s.exF.some(z=>z.port===port&&z.from===from);
+  draw('fEMA',F('A','EX/MEM'),k1);draw('fEMB',F('B','EX/MEM'),k1);draw('fMWA',F('A','MEM/WB'),k1);draw('fMWB',F('B','MEM/WB'),k1);
+  draw('fwc',!!(br&&(br.fa||br.fb)),clamp((f-.05)/.2));
+  draw('eq',!!br,k1);draw('brl',!!br,k1);
+  const tk=!!(br&&br.taken);
+  draw('tk',tk,k2);draw('psB',tk&&!x,k3);draw('tgt',tk&&!x,k2);draw('pcin',tk&&!x,clamp((f-.9)/.08));
+  draw('flB',s.flush,k3);draw('flO',s.flush,clamp((f-.9)/.08));
+  for(const k of['hPC','hIF','hSt'])draw(k,!!st,k1);draw('hSel',!!st,k2);draw('hZ',!!st,k2);draw('hOut',!!st,k3);
+  const u=!!x,o=u&&x.kind==='ovf',a=u&&x.kind==='adr',xo=o||a;
+  draw('xUnd',u&&(x.kind==='und'||!!x.masked),k1);draw('xOvf',o||(a&&!!x.maskedOvf),k1);draw('xAdr',a,k1);draw('xMEM',a,k2);
+  for(const k of['xPC','xID','xCa','xEp'])draw(k,u,k2);draw('xIF',u,k2);draw('xEX',xo,k2);
+  draw('xSI',u&&!xo,k2);draw('xSE',o,k2);draw('xS2',a,k2);draw('xSO',u,k3);
+  for(const k of['xPS','xFO','xSel','xZ','xH'])draw(k,u,k3);draw('xOut',u,clamp((f-.85)/.12));draw('xPin',u,clamp((f-.9)/.08));
+  draw('xEZ',xo,k3);draw('xEO',xo,clamp((f-.85)/.12));
+}
+// ---------- timeline ----------
+function buildTime(){
+  let h='<tr><th></th>';for(let c=1;c<=R.total;c++)h+=`<th data-c="${c}">${c}</th>`;h+='</tr>';
+  for(const x of R.inst){
+    const span=x.flushedAt?4-STG.indexOf(x.flStage):0;
+    h+=`<tr class="${x.flushedAt?'flushed':''}${x.q.h?' hnd':''}"><td class="ins">${hx(x.addr)}  ${esc(text(x.q))}</td>`;
+    for(let c=1;c<=R.total;c++){const st=x.st[c],fl=x.flushedAt&&c>x.flushedAt&&c<=x.flushedAt+span;
+      if(fl)h+=`<td class="nop" data-c="${c}">nop</td>`;
+      else if(st)h+=x.st[c-1]===st?`<td class="hold" data-c="${c}">${st}</td>`:`<td class="s" data-c="${c}" style="background:${col(x)}">${st}</td>`;
+      else h+=`<td data-c="${c}"></td>`}
+    h+='</tr>'}
+  $('time').innerHTML=h;
+}
+function load(keepT){
+  E=EXS[S.p];
+  const regs=S.alt&&E.alt?E.alt.regs:(E.regs||{});
+  R=simulate(E.prog,regs,E.base,E.mem);
+  for(const[,el]of chipEls)el.remove();chipEls.clear();
+  if(!keepT){S.t=.0001;S.until=1}S.t=Math.min(S.t,R.total);S.until=Math.min(S.until,R.total);
+  $('progs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===S.p));
+  $('exNote').innerHTML=(E.extra?'<b class="xtag">דוגמת העשרה: המקרה הזה לא נלמד במפורש בשיעור.</b> ':'')+(S.alt&&E.alt?E.alt.note:E.note).replace(/0x[0-9A-F]+|\$\d+|[A-Za-z][A-Za-z0-9/\-]*(?:[. ][A-Za-z][A-Za-z0-9]*)*(?: = (?:0x[0-9A-F]+|\d+))?/g,m=>en(m));
+  $('code').innerHTML=E.prog.map((q,i)=>`<tr data-a="${E.base+4*i}"><td class="ad">${hx(E.base+4*i)}</td><td class="lb">${q.label?esc(q.label)+':':''}</td><td class="tx">${esc(text(q))}</td><td class="sg"></td></tr>`).join('')+
+    `<tr class="sep"><td colspan="4">exception handler</td></tr>`+HANDLER.map((q,i)=>`<tr data-a="${HBASE+4*i}"><td class="ad">${hx(HBASE+4*i)}</td><td class="lb"></td><td class="tx">${esc(text(q))}</td><td class="sg"></td></tr>`).join('');
+  const iv=[...Object.keys(regs).map(k=>`${R$(k)} = ${fv(regs[k])}`),...Object.keys(E.mem||{}).map(k=>`Mem[${k}] = ${fv(E.mem[k])}`)];
+  $('init').innerHTML=iv.length?'ערכי פתיחה שהדוגמה קובעת: '+iv.map(en).join(', ')+'.':'בדוגמה הזאת אין ערכי פתיחה מיוחדים.';
+  $('bAlt').style.display=E.alt?'':'none';if(E.alt)$('bAlt').textContent=S.alt?E.alt.back:E.alt.go;
+  buildTime();lastKey='';frame();
+}
+$('progs').insertAdjacentHTML('beforeend',EXS.map((x,i)=>`${x.extra&&!EXS[i-1].extra?'<span class="xlbl">לא נלמד במפורש בשיעור:</span>':''}<button type="button" data-p="${i}"${x.extra?' class="extra"':''} aria-pressed="false">${i+1}. ${x.name.replace(/[A-Za-z\-]+/g,m=>en(m))}</button>`).join(''));
+let last=0;const DUR=4.5;
+function tick(ts){
+  const dt=Math.min(.1,(ts-last)/1000);last=ts;
+  if(S.t<S.until){S.t=Math.min(S.until,S.t+dt*+$('speed').value/DUR);
+    if(S.t>=S.until&&S.playing){if(S.until<R.total)S.until++;else setPlay(false)}
+    frame();}
+  requestAnimationFrame(tick);
+}
+function setPlay(v){S.playing=v;$('bPlay').textContent=v?'עצור':'הרצה רצופה'}
+const curC=()=>Math.max(1,Math.ceil(S.t));
+$('bNext').onclick=()=>{setPlay(false);const c=curC();if(S.t<c&&S.t>.001)S.t=c;if(S.t<=.001){S.until=1}else if(c<R.total)S.until=c+1;frame()};
+$('bPrev').onclick=()=>{setPlay(false);const c=Math.max(1,curC()-1);S.t=S.until=c;frame()};
+$('bAgain').onclick=()=>{setPlay(false);const c=curC();S.t=c-1+.0001;S.until=c;frame()};
+$('bPlay').onclick=()=>{if(S.playing){setPlay(false);S.until=curC();return}if(S.t>=R.total){S.t=.0001;S.until=1}else S.until=Math.max(curC(),Math.min(R.total,Math.floor(S.t)+1));setPlay(true)};
+$('bReset').onclick=()=>{setPlay(false);S.t=.0001;S.until=1;frame()};
+$('bAlt').onclick=()=>{S.alt=!S.alt;setPlay(false);load()};
+$('time').onclick=e=>{const el=e.target.closest('[data-c]');if(el){setPlay(false);S.t=S.until=+el.dataset.c;frame()}};
+$('progs').onclick=e=>{const b=e.target.closest('button');if(b){S.alt=false;S.p=+b.dataset.p;setPlay(false);load()}};
+const root=document.documentElement;
+function setFs(v){if(v!==root.classList.contains('fs'))setOpt('noTime','bTime','תרשים צנרת',v);root.classList.toggle('fs',v);$('bFull').textContent=v?'יציאה ממסך מלא':'מסך מלא'}
+$('bFull').onclick=()=>{
+  if(root.classList.contains('fs')){setFs(false);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});return}
+  setFs(true);if(root.requestFullscreen)root.requestFullscreen().catch(()=>{});
+};
+function setOpt(cls,btn,word,hide){root.classList.toggle(cls,hide);$(btn).textContent=(hide?'הצג ':'הסתר ')+word;$(btn).setAttribute('aria-pressed',!hide)}
+$('bChecks').onclick=()=>setOpt('noChecks','bChecks','בדיקות',!root.classList.contains('noChecks'));
+$('bStory').onclick=()=>setOpt('noStory','bStory','הסבר',!root.classList.contains('noStory'));
+$('bCode').onclick=()=>setOpt('noCode','bCode','קוד ומצב',!root.classList.contains('noCode'));
+$('bTime').onclick=()=>setOpt('noTime','bTime','תרשים צנרת',!root.classList.contains('noTime'));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFs(false)});
+addEventListener('keydown',e=>{if(e.target.matches('input,button'))return;if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();$('bNext').click()}if(e.key==='ArrowLeft')$('bPrev').click()});
+function start(d){
+  if(d&&d.nc)setOpt('noChecks','bChecks','בדיקות',true);if(d&&d.ns)setOpt('noStory','bStory','הסבר',true);if(d&&d.nk)setOpt('noCode','bCode','קוד ומצב',true);
+  if(d&&'p' in d&&EXS[d.p]){S.p=d.p;S.t=S.until=Math.max(1,Math.ceil(d.t||1))}
+  load(true);requestAnimationFrame(tick)}
+const hotApi=window.claude&&window.claude.hot;
+if(hotApi&&hotApi.snapshot)hotApi.snapshot(()=>({p:S.p,t:S.t,nc:root.classList.contains('noChecks'),ns:root.classList.contains('noStory'),nk:root.classList.contains('noCode')}));
+if(hotApi&&hotApi.ready)hotApi.ready(start);else start(hotApi&&hotApi.data||{});
+</script>
+</body>
+</html>

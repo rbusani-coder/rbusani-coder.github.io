@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<!-- © רם בוסני 2027. כל הזכויות שמורות. -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIPS32 – מעבד חד-מחזורי – הדגמת קווי בקרה לכל פקודה</title>
+<style>
+:root{--bg:#eef2f4;--card:#fff;--line:#d3dce1;--ink:#1f2d3a;--mut:#62767f;--teal:#2f7f86;--navy:#1e3a5f;--fs:1s}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,"Noto Sans Hebrew",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+#app{display:flex;flex-direction:column;min-height:100vh;background:var(--bg)}
+#app:fullscreen,#app.pfs{height:100vh;min-height:0;overflow:auto}
+#app.pfs{position:fixed;inset:0;z-index:9999}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block;font-family:ui-monospace,Consolas,Menlo,monospace;font-size:.93em}
+.top{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#2b6e75;color:#fff}
+.top h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.2px}
+.top .sub{opacity:.85;font-size:13px}
+.top .sp{flex:1}
+.top .credit{opacity:.8;font-size:12.5px;white-space:nowrap}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 18px;background:#fff;border-bottom:1px solid var(--line)}
+.bar label{color:var(--mut);font-size:13px}
+button,select,input[type=text]{font:inherit;color:var(--ink)}
+button{border:1px solid #b9c7cd;background:#f6f9fa;border-radius:7px;padding:6px 12px;cursor:pointer;transition:.12s}
+button:hover{background:#e6f0f2;border-color:#8fb0b8}
+button.prim{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600;min-width:96px}
+button.prim:hover{background:#27696f}
+button:disabled{opacity:.45;cursor:default}
+select{border:1px solid #b9c7cd;border-radius:7px;padding:6px 8px;background:#fff;max-width:340px}
+input[type=text]{border:1px solid #b9c7cd;border-radius:7px;padding:6px 9px;width:240px;direction:ltr;font-family:ui-monospace,Consolas,monospace;background:#fff}
+input[type=range]{accent-color:var(--teal);width:130px;direction:ltr}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+.err{color:#b23a3a;font-size:13px}
+#stages{display:flex;gap:6px;padding:8px 18px 0;background:var(--bg)}
+.stg{flex:1;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:13px;color:var(--mut);position:relative;overflow:hidden;text-align:center}
+.stg b{color:var(--ink)}
+.stg i{position:absolute;left:0;bottom:0;height:3px;background:var(--teal);width:0}
+.stg.cur{border-color:var(--teal);background:#e6f2f3;color:#16444a}
+.stg.done{color:#3f6f60}
+main{display:flex;gap:12px;padding:10px 18px 18px;align-items:flex-start;flex:1}
+#stageWrap{flex:1 1 auto;min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;position:relative}
+svg#dp{width:100%;height:auto;display:block;direction:ltr}
+#legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--mut);padding:6px 10px 2px;border-top:1px dashed var(--line);margin-top:4px}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend svg{width:34px;height:10px;direction:ltr}
+#side{flex:0 0 372px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 8px;font-size:14px;color:#25525a;font-weight:700}
+.asmline{font-size:20px;font-weight:700;direction:ltr;text-align:left;font-family:ui-monospace,Consolas,monospace;color:var(--navy)}
+.meta{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;margin:2px 0 8px}
+.fields{display:flex;direction:ltr;gap:3px}
+.fld{flex:var(--g) 1 0;min-width:0;border-radius:5px;color:#fff;text-align:center;padding:3px 2px;font-family:ui-monospace,Consolas,monospace}
+.fld .n{font-size:10.5px;opacity:.92}
+.fld .b{font-size:12.5px;font-weight:700;letter-spacing:.2px;word-break:break-all}
+.fld .d{font-size:10.5px;opacity:.95}
+.sigtbl{width:100%;border-collapse:collapse;font-size:13px}
+.sigtbl td{padding:3px 4px;border-bottom:1px solid #edf1f3;vertical-align:middle}
+.sigtbl tr{cursor:pointer}
+.sigtbl tr:hover{background:#f2f7f8}
+.sigtbl tr.foc{background:#e4f0f1}
+.sigtbl .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
+.sigtbl .v{direction:ltr;text-align:center;font-family:ui-monospace,Consolas,monospace;font-weight:700;border-radius:5px;min-width:34px;display:inline-block;padding:1px 6px}
+.sigtbl .v.on{color:#fff}
+.sigtbl .v.off{background:#eef2f4;color:#7d8e96}
+.sigtbl .v.x{background:#eef2f4;color:#98a6ad;font-style:italic}
+.sigtbl .m{color:var(--mut);font-size:12px}
+.expl p{margin:0 0 7px;padding:5px 9px;border-inline-start:3px solid transparent;border-radius:5px;color:#8b9aa2;line-height:1.55}
+.expl p.done{color:#41555e}
+.expl p.cur{color:var(--ink);background:#edf5f6;border-inline-start-color:var(--teal)}
+.expl p b.s{color:var(--teal)}
+.res{line-height:1.7}
+.res .k{color:var(--mut)}
+.regs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;direction:ltr;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.reg{border:1px solid #e1e8eb;border-radius:4px;padding:1px 4px;background:#fbfcfc;white-space:nowrap}
+.reg b{color:#3b5663;font-weight:600}
+.reg.r{border-color:#2f7dd1;background:#eaf3fc}
+.reg.w{border-color:#3a9d4a;background:#e6f4e8}
+.mems{display:grid;grid-template-columns:1fr 1fr;gap:3px;direction:ltr;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.mems .reg.w{border-color:#e8782a;background:#fdf0e6}
+.mems .reg.r{border-color:#1fa5cc;background:#e5f5fa}
+details summary{cursor:pointer;font-weight:700;color:#25525a;font-size:14px}
+table.ct{direction:ltr;border-collapse:collapse;font-size:11.5px;width:100%;margin-top:8px;font-family:ui-monospace,Consolas,monospace}
+table.ct th,table.ct td{border:1px solid #d9e2e6;padding:2px 4px;text-align:center}
+table.ct th{background:#2f7f86;color:#fff;font-weight:600}
+table.ct th.in{background:#3d5a80}
+table.ct th.out{background:#2f7f86}
+table.ct tr.cur td{background:#e1f0f1;font-weight:700}
+table.ct tr.ext td:first-child{font-style:italic;color:#6a7f88}
+table.ct td.sep,table.ct th.sepc{border-inline-start:3px solid #b6c6cc}
+.hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.hint div{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:12px;padding:12px 22px;font-size:17px;color:#25525a;box-shadow:0 4px 18px rgba(30,60,80,.12)}
+/* ---------- SVG ---------- */
+svg text{font-family:"Segoe UI",system-ui,Arial,sans-serif}
+.shape{fill:#f4f8f9;stroke:#7a929c;stroke-width:1.7;transition:fill .25s,stroke .25s,opacity .25s}
+.comp[data-st=run] .shape{fill:#d9ebee;stroke:#2f7f86;stroke-width:2.6}
+.comp[data-st=done] .shape{fill:#e2f1ee;stroke:#2f7f86;stroke-width:2.2}
+.comp[data-st=idle] .shape{fill:#f1f4f5;stroke:#b7c4ca;stroke-dasharray:5 4}
+.comp[data-st=idle] text{opacity:.45}
+.kst{fill:#fff}
+.clabel{font-size:14.5px;font-weight:700;fill:#2a4650}
+.clabel.k{font-size:13px}
+.clabel.big{font-size:20px}
+.port{font-size:12px;fill:#5d747e}
+.mi{font-size:12px;fill:#7a8d96}
+.mi.sel{font-weight:800;fill:#14666f;font-size:14px}
+.bubble{fill:#fff;stroke:#7a929c;stroke-width:1.5}
+.nm{font-size:12px;fill:#74888f}
+.inner{font-size:12px;fill:#1c3a45;font-family:ui-monospace,Consolas,monospace;font-weight:600}
+.cchip{font-size:13px;font-weight:700;fill:#1c3a45;font-family:ui-monospace,Consolas,monospace}
+.cchip2{font-size:13px;font-weight:700;fill:#2f7f86}
+.wb{fill:none;stroke:#b3c1c8;stroke-width:2;stroke-linejoin:round}
+.wb.bus{stroke-width:3.6}
+.wb.field{stroke-width:1.7}
+.wb.idle{stroke:#d6dee2}
+.ab{fill:#b3c1c8}.ab.idle{fill:#d6dee2}
+.wa{fill:none;stroke:#1e3a5f;stroke-width:3.2;stroke-linejoin:round;opacity:0}
+.wa.bus{stroke-width:4.6}
+.wa.field{stroke-width:2.4}
+.aa{fill:#1e3a5f;opacity:0}
+.wf{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:2 15;stroke-linejoin:round;opacity:0;animation:flow var(--fs) linear infinite}
+.wf.bus{stroke-width:2.2}
+@keyframes flow{to{stroke-dashoffset:-17}}
+.dot{fill:#b3c1c8}.dot.on{fill:#1e3a5f}
+.chip{transition:opacity .25s;opacity:0}
+.chipbg{fill:#fff;stroke:#c3d0d6;stroke-width:1;opacity:.95}
+.chipt{font-family:ui-monospace,Consolas,Menlo,monospace;font-size:12.5px;fill:#15293a;font-weight:600}
+.chip.dim .chipbg{fill:#f6f9fa;stroke:#dde5e9}
+.chip.dim .chipt{fill:#6c7c87;font-weight:500}
+.cb{fill:none;stroke-width:2.2;stroke-dasharray:7 5}
+.ca{fill:none;stroke-width:3.8;stroke-linejoin:round}
+.cw[data-st=on] .ca,.cw[data-st=sel] .ca{filter:url(#glow)}
+.cw[data-st=x] .cb{stroke:#9aa7ad!important}
+.cf{fill:none;stroke:#fff;stroke-width:1.6;stroke-dasharray:2 15;opacity:0;animation:flow var(--fs) linear infinite}
+.chit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer;pointer-events:stroke}
+.cname{font-size:12.5px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.btxt{font-size:11.5px;font-weight:800;font-family:ui-monospace,Consolas,monospace}
+.cw.dim{opacity:.13}
+.cw.foc .cb{stroke-width:3.4}.cw.foc .ca{stroke-width:5.4}
+#below{display:flex;flex-wrap:wrap;gap:12px;padding:0 18px 22px;align-items:flex-start}
+#cRegs{flex:1 1 560px}#cMem{flex:0 1 420px}#cTbl{flex:1 1 100%;overflow-x:auto}
+table.ct{font-size:12.5px}table.ct th,table.ct td{padding:3px 7px}
+.regs{font-size:12px}.mems{font-size:12px}
+@media (max-width:1100px){main{flex-direction:column}#side{flex:1 1 auto;width:100%}}
+
+[hidden]{display:none!important}
+.grp{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.seg{display:inline-flex;border:1px solid #9fb6bd;border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:#f6f9fa;padding:6px 15px}
+.seg button.on{background:var(--teal);color:#fff;font-weight:600}
+#scrubRow{padding:6px 18px 0;background:var(--bg)}
+#scrub{width:100%;accent-color:var(--teal);margin:0;display:block;direction:ltr;transform:scaleX(-1)}
+#stageWrap{display:flex;flex-direction:column}
+svg#dp{flex:0 0 auto}
+#caption{margin:8px 6px 4px;padding:9px 16px;background:#f0f6f7;border:1px solid #d0e1e4;border-radius:9px;min-height:104px}
+#caption .ch{font-weight:700;color:#25525a;margin-bottom:4px;font-size:15px}
+#caption .ct{font-size:16.5px;line-height:1.7}
+#caption .ct .ltr{font-size:.92em}
+.pl{display:flex;gap:8px;align-items:baseline;direction:ltr;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;padding:2px 6px;border-radius:5px;color:#8b9aa2}
+.pl .pa{color:#9aa9b0;font-size:11px;flex:0 0 76px}
+.pl .pt{flex:1;white-space:pre}
+.pl .pt i{color:#2f7f86;font-style:normal;font-weight:700}
+.pl .pc{flex:0 0 34px;text-align:right;font-size:11px;color:#6a7f88}
+.pl.did{color:#41555e}
+.pl.cur{background:#dcecee;color:#14343a;font-weight:700;outline:1.5px solid var(--teal)}
+.pl.cur .pa{color:#2f7f86}
+#progList{max-height:340px;overflow:auto;padding:2px}
+.reg.m:not(.r):not(.w){background:#eef5ef;border-color:#c5dccb}
+#app:fullscreen .top,#app.pfs .top{padding:4px 18px}
+#app:fullscreen main,#app.pfs main{height:var(--mainh,calc(100vh - 232px));flex:0 0 auto;padding-bottom:6px}
+#app:fullscreen #cExpl,#app.pfs #cExpl{display:none}
+#progList{position:relative}
+#app:fullscreen #stageWrap,#app.pfs #stageWrap{height:100%}
+#app:fullscreen svg#dp,#app.pfs svg#dp{flex:1 1 0;min-height:0;height:auto;width:100%}
+#app:fullscreen #legend,#app.pfs #legend{display:none}
+#app:fullscreen #caption,#app.pfs #caption{flex:0 0 auto;min-height:96px}
+#app:fullscreen #side,#app.pfs #side{max-height:100%;overflow:auto}
+/* PCSrc (אות נגזר) נבחר בטבלה: הקו מודגש גם כשאינו בשימוש */
+.wb.foc{stroke:#5d143e;stroke-width:3.6}
+.wa.foc{stroke:#5d143e;stroke-width:5.4;filter:url(#glow)}
+.ab.foc,.aa.foc{fill:#5d143e}
+.sigtbl tr.der td{border-top:2px solid var(--line)}
+.sigtbl tr.der .tag{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:9px;background:#efe6ea;color:#5d143e;font-size:11.5px}
+.err:not(:empty){flex:1 0 100%;line-height:1.5}
+#clkRow{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:3px 18px 0;background:var(--bg);font-size:12.5px;color:var(--mut)}
+#clkEdge{white-space:nowrap;font-weight:600;color:#6b7e86;transition:color .2s}
+#clkEdge.on{color:#16444a}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <h1><span class="ltr">MIPS32</span> · מעבד חד-מחזורי · הדגמת אותות הבקרה לכל פקודה</h1>
+    <span class="sub">הפקודות מהמצגות: <span class="ltr">add, sub, and, or, nor, slt, addi, andi, lw, sw, beq, bne, j</span></span>
+    <span class="sp"></span>
+    <span class="credit">© רם בוסני 2027</span>
+    <button id="btnFs" title="מסך מלא (F)">⤢ מסך מלא</button>
+  </header>
+  <div class="bar">
+    <span class="seg" role="group" aria-label="מצב">
+      <button id="modeSingle" class="on">פקודה בודדת</button><button id="modeProg">תוכנית</button>
+    </span>
+    <span class="sep"></span>
+    <span class="grp" id="rowSingle">
+      <label for="sel">פקודה:</label>
+      <select id="sel"></select>
+      <button id="btnPrev" title="הפקודה הקודמת (→)">›</button>
+      <button id="btnNext" title="הפקודה הבאה (←)">‹</button>
+      <span class="sep"></span>
+      <label for="asm">פקודה חופשית:</label>
+      <input type="text" id="asm" spellcheck="false" placeholder="add $t0, $t1, $t2">
+      <button id="btnAsm">טען</button>
+      <span class="err" id="err"></span>
+    </span>
+    <span class="grp" id="rowProg" hidden>
+      <label for="progSel">תוכנית:</label>
+      <select id="progSel"></select>
+      <button id="btnPNext" title="מבצע את הפקודה הנוכחית מיד וממשיך לבאה (←)">⏭ דלג לפקודה הבאה</button>
+      <button id="btnPRun" class="prim" style="min-width:0">▶▶ הרץ את כל התוכנית</button>
+      <button id="btnPReset">↺ התחל מחדש</button>
+    </span>
+  </div>
+  <div class="bar">
+    <button class="prim" id="btnPlay">▶ הרץ</button>
+    <button id="btnStep" title="מריץ עד סוף השלב הנוכחי">⏭ צעד לשלב הבא</button>
+    <button id="btnReset">↺ איפוס</button>
+    <span class="sep"></span>
+    <label for="speed">מהירות:</label>
+    <input type="range" id="speed" min="-2" max="3" step="0.25" value="0">
+    <b id="spv" class="ltr">1×</b>
+    <span class="sep"></span>
+    <label id="autoLbl"><input type="checkbox" id="chkAuto"> רצף אוטומטי של כל הפקודות</label>
+    <label><input type="checkbox" id="chkVals" checked> ערכים על החוטים</label>
+    <label title="ערכים שהחומרה מחשבת גם כשהפקודה לא משתמשת בהם"><input type="checkbox" id="chkIdle" checked> גם בקווים שלא בשימוש (באפור)</label>
+  </div>
+  <div id="stages">
+    <div class="stg"></div><div class="stg"></div><div class="stg"></div><div class="stg"></div><div class="stg"></div>
+  </div>
+  <div id="scrubRow"><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="התקדמות בתוך הפקודה"></div>
+  <div id="clkRow"><span id="clkNote">⏱ הפקודה כולה מתבצעת במחזור שעון אחד. חמשת המקטעים הם הנפשה של התפשטות האותות, ואורכם אינו זמן השהיה אמיתי.</span><span id="clkEdge">⬆ חזית שעון: ה-<span class="ltr">PC</span>, האוגרים והזיכרון מתעדכנים יחד</span></div>
+  <main>
+    <section id="stageWrap">
+      <svg id="dp" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="caption"><div class="ch" id="capH"></div><div class="ct" id="capT"></div></div>
+      <div id="legend">
+        <span><svg viewBox="0 0 34 10"><line x1="1" y1="5" x2="33" y2="5" stroke="#1e3a5f" stroke-width="3.4"/></svg>קו נתונים פעיל</span>
+        <span><svg viewBox="0 0 34 10"><line x1="1" y1="5" x2="33" y2="5" stroke="#b3c1c8" stroke-width="2.4"/></svg>לא בשימוש בפקודה</span>
+        <span><svg viewBox="0 0 34 10"><line x1="1" y1="5" x2="33" y2="5" stroke="#d94141" stroke-width="3.8"/></svg>קו בקרה פעיל / נבחר (צבע לכל אות)</span>
+        <span><svg viewBox="0 0 34 10"><line x1="1" y1="5" x2="33" y2="5" stroke="#d94141" stroke-width="2.2" stroke-dasharray="6 4" opacity=".4"/></svg>אות בקרה = 0</span>
+        <span><svg viewBox="0 0 34 10"><line x1="1" y1="5" x2="33" y2="5" stroke="#9aa7ad" stroke-width="2" stroke-dasharray="6 4" opacity=".5"/></svg>X – לא משנה</span>
+        <span>רמז: לחיצה על קו בקרה או על שורה בטבלה מדגישה אותו ומעמעמת את השאר</span>
+      </div>
+    </section>
+    <aside id="side">
+      <div class="card" id="cProg" hidden></div>
+      <div class="card" id="cInstr"></div>
+      <div class="card" id="cCtl"></div>
+      <div class="card expl" id="cExpl"></div>
+      <div class="card" id="cRes"></div>
+    </aside>
+  </main>
+  <section id="below">
+    <div class="card" id="cRegs"></div>
+    <div class="card" id="cMem"></div>
+    <div class="card" id="cTbl"></div>
+  </section>
+</div>
+<script>
+// © רם בוסני 2027
+/* ===== MIPS single-cycle engine: assembler, control unit, ALU, memory ===== */
+const REGN = ['$zero','$at','$v0','$v1','$a0','$a1','$a2','$a3','$t0','$t1','$t2','$t3','$t4','$t5','$t6','$t7',
+  '$s0','$s1','$s2','$s3','$s4','$s5','$s6','$s7','$t8','$t9','$k0','$k1','$gp','$sp','$fp','$ra'];
+const u32 = x => x >>> 0;
+const s32 = x => x | 0;
+const hex = (x, n = 8) => '0x' + u32(x).toString(16).toUpperCase().padStart(n, '0');
+const bin = (x, n) => (u32(x) & (n >= 32 ? 0xFFFFFFFF : ((1 << n) - 1))).toString(2).padStart(n, '0');
+
+function regNum(tok) {
+  tok = tok.trim();
+  let i = REGN.indexOf(tok);
+  if (i >= 0) return i;
+  const m = /^\$(\d+)$/.exec(tok);
+  if (m && +m[1] < 32) return +m[1];
+  if (tok === '$s8') return 30;
+  throw new Error('אוגר לא מוכר: ' + tok);
+}
+function num(tok) {
+  tok = tok.trim();
+  if (!/^[-+]?(0x[0-9a-fA-F]+|\d+)$/.test(tok)) throw new Error('מספר לא תקין: ' + tok);
+  return tok.startsWith('-') ? -Number(tok.slice(1)) : Number(tok.replace('+', ''));
+}
+
+/* opcode / funct tables */
+const RFUNCT = { add: 0x20, sub: 0x22, and: 0x24, or: 0x25, nor: 0x27, slt: 0x2A };
+const IOP = { addi: 8, andi: 12, lw: 35, sw: 43, beq: 4, bne: 5 };
+const JOP = { j: 2 };
+
+const LRM = '\u200E', ltrn = x => LRM + x + LRM;
+const inRange = (v, lo, hi, msg) => { if (v < lo || v > hi) throw new Error(msg); };
+const RNG_S16 = ltrn('-32768') + ' ל-' + ltrn('32767');
+/* pc (לא חובה): כתובת הפקודה, לבדיקת אזור היעד של j */
+function assemble(text, pc) {
+  const t = text.replace(/#.*$/, '').trim();
+  const m = /^([a-z]+)\s*(.*)$/i.exec(t);
+  if (!m) throw new Error('פקודה ריקה');
+  const op = m[1].toLowerCase();
+  const args = m[2] ? m[2].split(',').map(s => s.trim()) : [];
+  const need = n => { if (args.length !== n) throw new Error(op + ' דורשת ' + n + ' אופרנדים'); };
+  let w = 0;
+  if (op in RFUNCT) {
+    need(3);
+    w = (0 << 26) | (regNum(args[1]) << 21) | (regNum(args[2]) << 16) | (regNum(args[0]) << 11) | RFUNCT[op];
+  } else if (op in JOP) {
+    need(1);
+    let a = num(args[0]);
+    if (a < 0 || a % 4) throw new Error('כתובת קפיצה חייבת להיות חיובית ומיושרת ל-4');
+    if (a > 0xFFFFFFFC) throw new Error('כתובת הקפיצה חורגת מ-32 סיביות');
+    if (pc != null && (a >>> 28) !== (u32(pc + 4) >>> 28))
+      throw new Error('j: 4 הסיביות העליונות של היעד (' + ltrn('0x' + (a >>> 28).toString(16).toUpperCase()) + ') חייבות להיות שוות ל-' + ltrn('PC+4[31-28]') + ' (' + ltrn('0x' + (u32(pc + 4) >>> 28).toString(16).toUpperCase()) + '), כי ב-j נשמרות רק 26 סיביות מהכתובת.');
+    w = (JOP[op] << 26) | ((a >>> 2) & 0x3FFFFFF);
+  } else if (op === 'lw' || op === 'sw') {
+    need(2);
+    const mm = /^(.*)\(\s*(\$\w+)\s*\)$/.exec(args[1]);
+    if (!mm) throw new Error('פורמט: ' + op + ' $rt, offset($rs)');
+    const off = num(mm[1] || '0');
+    inRange(off, -32768, 32767, op + ': ההיסט חייב להיות בטווח של 16 סיביות בסימן, בין ' + RNG_S16 + '.');
+    w = (IOP[op] << 26) | (regNum(mm[2]) << 21) | (regNum(args[0]) << 16) | (off & 0xFFFF);
+  } else if (op === 'beq' || op === 'bne') {
+    need(3);
+    const off = num(args[2]);
+    inRange(off, -32768, 32767, op + ': ההיסט (במילים) חייב להיות בטווח של 16 סיביות בסימן, בין ' + RNG_S16 + '.');
+    w = (IOP[op] << 26) | (regNum(args[0]) << 21) | (regNum(args[1]) << 16) | (off & 0xFFFF);
+  } else if (op in IOP) {
+    need(3);
+    const imm = num(args[2]);
+    if (op === 'andi') inRange(imm, 0, 65535, 'andi: הקבוע חייב להיות בטווח של 16 סיביות ללא סימן, בין ' + ltrn('0') + ' ל-' + ltrn('65535') + ' (הוא מורחב באפסים).');
+    else inRange(imm, -32768, 32767, op + ': הקבוע חייב להיות בטווח של 16 סיביות בסימן, בין ' + RNG_S16 + '.');
+    w = (IOP[op] << 26) | (regNum(args[1]) << 21) | (regNum(args[0]) << 16) | (imm & 0xFFFF);
+  } else throw new Error('פקודה לא נתמכת: ' + op + '. הפקודות הנתמכות: add, sub, and, or, nor, slt, addi, andi, lw, sw, beq, bne, j');
+  return u32(w);
+}
+
+/* ===== main control unit: exactly the table of the lecture decks ===== */
+const X = 'X';
+function mkCtl(o) { return Object.assign({ RegDst: 0, ALUSrc: 0, MemtoReg: 0, RegWrite: 0, MemRead: 0, MemWrite: 0,
+  Branch: 0, Bne: 0, Jump: 0, ExtOp: X, ALUOp: 0 }, o); }
+const CTL_ROWS = {   // key = mnemonic group
+  'R-type': mkCtl({ RegDst: 1, ALUSrc: 0, MemtoReg: 0, RegWrite: 1, ExtOp: X, ALUOp: 2 }),
+  lw:   mkCtl({ RegDst: 0, ALUSrc: 1, MemtoReg: 1, RegWrite: 1, MemRead: 1, ExtOp: 1, ALUOp: 0 }),
+  sw:   mkCtl({ RegDst: X, ALUSrc: 1, MemtoReg: X, MemWrite: 1, ExtOp: 1, ALUOp: 0 }),
+  beq:  mkCtl({ RegDst: X, ALUSrc: 0, MemtoReg: X, Branch: 1, ExtOp: 1, ALUOp: 1 }),
+  bne:  mkCtl({ RegDst: X, ALUSrc: 0, MemtoReg: X, Branch: 1, Bne: 1, ExtOp: 1, ALUOp: 1 }),   // Bne בוחר ב-Zero הפוך
+  j:    mkCtl({ RegDst: X, ALUSrc: X, MemtoReg: X, Jump: 1, ExtOp: X, ALUOp: X }),
+  addi: mkCtl({ RegDst: 0, ALUSrc: 1, MemtoReg: 0, RegWrite: 1, ExtOp: 1, ALUOp: 0 }),
+  andi: mkCtl({ RegDst: 0, ALUSrc: 1, MemtoReg: 0, RegWrite: 1, ExtOp: 0, ALUOp: 3 })
+};
+const EXTENSION = new Set();
+const OPNAME = { 0: 'R-type', 2: 'j', 4: 'beq', 5: 'bne', 8: 'addi', 12: 'andi', 35: 'lw', 43: 'sw' };
+const FNAME = { 0x20: 'add', 0x22: 'sub', 0x24: 'and', 0x25: 'or', 0x27: 'nor', 0x2A: 'slt' };
+
+function ctlKey(opcode, funct) {
+  if (opcode === 0) return 'R-type';
+  const k = OPNAME[opcode];
+  if (!k) throw new Error('opcode לא נתמך: ' + opcode);
+  return k;
+}
+/* ALU control: ALUOp(2) + funct(6) + opcode[1:0] -> 4-bit operation */
+const ALUOPS = { 0: ['AND', 0b0000], 1: ['OR', 0b0001], 2: ['add', 0b0010], 6: ['sub', 0b0110], 7: ['slt', 0b0111], 12: ['NOR', 0b1100] };
+function aluControl(aluop, funct, op10) {
+  if (aluop === 0) return 0b0010;
+  if (aluop === 1) return 0b0110;
+  if (aluop === 3) return 0b0000;   // andi: ALU control looks at the opcode (AND)
+  switch (funct & 0x3F) {
+    case 0x20: return 0b0010; case 0x22: return 0b0110; case 0x24: return 0b0000;
+    case 0x25: return 0b0001; case 0x2A: return 0b0111; case 0x27: return 0b1100;
+  }
+  return 0b0010;
+}
+function aluCalc(op, a, b) {
+  switch (op) {
+    case 0b0000: return u32(a & b);
+    case 0b0001: return u32(a | b);
+    case 0b0010: return u32(a + b);
+    case 0b0110: return u32(a - b);
+    case 0b0111: return s32(a) < s32(b) ? 1 : 0;
+    case 0b1100: return u32(~(a | b));
+  }
+  return 0;
+}
+
+/* ===== initial machine state for every example ===== */
+function initState() {
+  const regs = new Array(32).fill(0);
+  Object.assign(regs, {
+    8: 0x0000000A, 9: 0x00000014, 10: 0xFFFFFFF0, 11: 0x00000063, 12: 0x0000000C, 13: 0x00FF00FF, 14: 0x0F0F0F0F, 15: 0x0000000A,
+    16: 0x10010000, 17: 5, 18: 3, 19: 0x12345678, 20: 0x0000FFFF, 29: 0x7FFFEFFC, 31: 0x00400040
+  });
+  const mem = new Map();
+  [0x00000064, 0x000000C8, 0xFFFFFFF6, 0x0000012C, 0x00000000, 0xCAFEBABE, 0x00000007, 0x00000001]
+    .forEach((v, i) => mem.set(0x10010000 + 4 * i, v));
+  return { regs, mem };
+}
+const memRead = (st, a) => st.mem.has(u32(a)) ? st.mem.get(u32(a)) : 0;
+
+/* ===== execute one instruction: returns a full trace of every signal ===== */
+function execute(word, pc, st0) {
+  const st = { regs: st0.regs.slice(), mem: new Map(st0.mem) };
+  const T = { word: u32(word), pc: u32(pc) };
+  T.opcode = word >>> 26; T.rs = (word >>> 21) & 31; T.rt = (word >>> 16) & 31; T.rd = (word >>> 11) & 31;
+  T.shamt = (word >>> 6) & 31; T.funct = word & 63; T.imm = word & 0xFFFF; T.target = word & 0x3FFFFFF;
+  T.key = ctlKey(T.opcode, T.funct);
+  T.name = T.opcode === 0 ? (FNAME[T.funct] || '?') : OPNAME[T.opcode];
+  T.ctl = Object.assign({}, CTL_ROWS[T.key]);
+  const eff = v => v === X ? 0 : v;           // don't-care behaves as 0 in the simulator
+  const c = T.ctl;
+  T.pc4 = u32(T.pc + 4);
+  T.rd1 = st.regs[T.rs]; T.rd2 = st.regs[T.rt];
+  T.ext = c.ExtOp === 0 ? T.imm : u32((T.imm << 16) >> 16);      // ExtOp = 0: אפסים; 1 או X (לא משנה): הרחבת סימן
+  T.extSh = u32(T.ext << 2);
+  T.aluA = T.rd1;
+  T.aluB = eff(c.ALUSrc) ? T.ext : T.rd2;
+  T.aluCtl = aluControl(eff(c.ALUOp), T.funct, T.opcode & 3);
+  T.aluRes = aluCalc(T.aluCtl, T.aluA, T.aluB);
+  T.zero = T.aluRes === 0 ? 1 : 0;
+  /* מצבים שב-MIPS גורמים לחריגה; האפליקציה אינה מדמה חריגות, ולכן הממשק לא מריץ אותם (excMsg) */
+  T.exc = null;
+  if (T.name === 'add' || T.name === 'sub' || T.name === 'addi') {
+    const q = T.aluCtl === 0b0110 ? s32(T.aluA) - s32(T.aluB) : s32(T.aluA) + s32(T.aluB);
+    if (q > 2147483647 || q < -2147483648) T.exc = { kind: 'ovf' };
+  }
+  if (!T.exc && (c.MemRead || c.MemWrite) && (T.aluRes & 3)) T.exc = { kind: 'align' };
+  T.memData = c.MemRead ? memRead(st, T.aluRes) : null;
+  if (c.MemWrite) st.mem.set(u32(T.aluRes), u32(T.rd2));
+  T.wreg = [T.rt, T.rd][eff(c.RegDst)];
+  T.wdata = [T.aluRes, T.memData][eff(c.MemtoReg)];
+  if (c.RegWrite && T.wreg !== 0) st.regs[T.wreg] = u32(T.wdata);
+  T.brTarget = u32(T.pc4 + T.extSh);
+  T.zeroSel = c.Bne ? (T.zero ? 0 : 1) : T.zero;     // מרבב בקרה: Bne = 0 בוחר ב-Zero, Bne = 1 בוחר ב-NOT Zero
+  T.pcsrc = c.Branch && T.zeroSel ? 1 : 0;           // PCSrc = Branch AND (תוצאת המרבב)
+  T.jaddr28 = u32(T.target << 2);
+  T.jaddr = u32((T.pc4 & 0xF0000000) | T.jaddr28);
+  T.nextPc = c.Jump ? T.jaddr : T.pcsrc ? T.brTarget : T.pc4;
+  T.st = st;
+  T.written = c.RegWrite && T.wreg !== 0 ? T.wreg : -1;
+  T.memWritten = c.MemWrite ? u32(T.aluRes) : null;
+  return T;
+}
+
+function excMsg(T) {
+  if (!T.exc) return '';
+  const tail = ' האפליקציה אינה מדמה חריגות, ולכן הפקודה לא הורצה.';
+  if (T.exc.kind === 'ovf') return 'גלישה בסימן: ' + ltrn(s32(T.aluA) + (T.aluCtl === 0b0110 ? ' - ' : ' + ') + s32(T.aluB)) + ' חורג מהטווח של 32 סיביות בסימן. ב-MIPS הפקודות ' + ltrn('add') + ', ' + ltrn('sub') + ' ו-' + ltrn('addi') + ' גורמות אז לחריגת ' + ltrn('Overflow') + ' ואינן כותבות ליעד.' + tail;
+  return 'הכתובת ' + ltrn(hex(T.aluRes)) + ' אינה מיושרת למילה: ' + ltrn('lw') + ' ו-' + ltrn('sw') + ' דורשות כתובת שמתחלקת ב-4, ואחרת ב-MIPS מתרחשת חריגת ' + ltrn('Address Error') + '.' + tail;
+}
+
+/* ===== the examples (each runs from the same initial machine state) ===== */
+const EXAMPLES = [
+  { g: 'R', asm: 'add $t3, $t0, $t1',  pc: 0x00400030, note: 'חיבור: 10 + 20' },
+  { g: 'R', asm: 'sub $t3, $t1, $t0',  pc: 0x00400048, note: 'חיסור: 20 - 10' },
+  { g: 'R', asm: 'and $t3, $t5, $t6',  pc: 0x00400064, note: 'AND בינארי' },
+  { g: 'R', asm: 'or $t3, $t5, $t6',   pc: 0x0040007C, note: 'OR בינארי' },
+  { g: 'R', asm: 'nor $t3, $t5, $t6',  pc: 0x00400098, note: 'NOR בינארי' },
+  { g: 'R', asm: 'slt $t3, $t2, $t0',  pc: 0x004000B4, note: 'השוואה בסימן: -16 < 10' },
+  { g: 'I', asm: 'addi $t3, $t0, 25',  pc: 0x004000CC, note: 'חיבור עם קבוע' },
+  { g: 'I', asm: 'addi $t3, $t0, -4',  pc: 0x004000E8, note: 'קבוע שלילי: Sign Extend' },
+  { g: 'M', asm: 'lw $t3, 4($s0)',     pc: 0x0040011C, note: 'טעינה מהזיכרון' },
+  { g: 'M', asm: 'sw $t0, 8($s0)',     pc: 0x00400138, note: 'כתיבה לזיכרון' },
+  { g: 'B', asm: 'beq $t0, $t7, 3',    pc: 0x00400150, note: 'beq - נלקח (10 = 10)' },
+  { g: 'B', asm: 'beq $t0, $t1, 3',    pc: 0x0040016C, note: 'beq - לא נלקח (10 ≠ 20)' },
+  { g: 'B', asm: 'bne $t0, $t1, 3',    pc: 0x00400188, note: 'bne - נלקח (10 ≠ 20)' },
+  { g: 'B', asm: 'bne $t0, $t7, 3',    pc: 0x004001A4, note: 'bne - לא נלקח (10 = 10)' },
+  { g: 'J', asm: 'j 0x00400100',       pc: 0x004001C0, note: 'קפיצה ישירה' }
+];
+EXAMPLES.forEach(e => { e.word = assemble(e.asm, e.pc); });
+
+/* ===== program mode: assembler with labels + example programs ===== */
+const PROG_BASE = 0x00400000;
+function parseProgram(src, base = PROG_BASE) {
+  const labels = {}, items = []; let addr = base, pend = [];
+  src.split('\n').forEach(line => {
+    const cm = /#\s*(.*)$/.exec(line);
+    let l = line.replace(/#.*$/, '').trim(), m;
+    while ((m = /^([A-Za-z_]\w*):\s*(.*)$/.exec(l))) { labels[m[1]] = addr; pend.push(m[1]); l = m[2].trim(); }
+    if (l) { items.push({ addr, text: l.replace(/\s+/g, ' '), labels: pend, comment: cm ? cm[1].trim() : '' }); pend = []; addr += 4; }
+  });
+  const isNum = s => /^[-+]?(0x[0-9a-fA-F]+|\d+)$/.test(s);
+  const look = n => { if (!(n in labels)) throw new Error('תווית לא מוכרת: ' + n); return labels[n]; };
+  items.forEach(it => {
+    const m = /^([A-Za-z]+)\s*(.*)$/.exec(it.text);
+    const op = m[1].toLowerCase(), args = m[2] ? m[2].split(',').map(s => s.trim()) : [];
+    if ((op === 'beq' || op === 'bne') && args.length === 3 && !isNum(args[2])) args[2] = String((look(args[2]) - (it.addr + 4)) / 4);
+    if (op === 'j' && args.length === 1 && !isNum(args[0])) args[0] = '0x' + look(args[0]).toString(16);
+    it.word = assemble(op + ' ' + args.join(', '), it.addr);
+  });
+  return { base, items, end: addr, labels };
+}
+function progInitState() {
+  const regs = new Array(32).fill(0); regs[16] = 0x10010000; regs[29] = 0x7FFFEFFC;   // $s0 = base of the data, $sp
+  return { regs, mem: new Map() };
+}
+const PROGRAMS = [
+  { name: 'לולאה, זיכרון וקפיצה (12 פקודות בקוד, 19 ביצועים)', src: [
+    '       addi $t0, $zero, 4      # המונה',
+    '       addi $t1, $zero, 0      # הסכום',
+    'loop:  add  $t1, $t1, $t0      # הסכום ← הסכום + המונה',
+    '       addi $t0, $t0, -1       # המונה קטן ב-1',
+    '       bne  $t0, $zero, loop   # חוזרים כל עוד המונה לא אפס',
+    '       sw   $t1, 0($s0)        # כותבים את הסכום (10) לזיכרון, כש-$s0 = 0x10010000 הוא כתובת הבסיס',
+    '       lw   $t2, 0($s0)        # קוראים אותו בחזרה',
+    '       beq  $t1, $t2, done     # הערכים שווים, ההסתעפות נלקחת',
+    '       addi $t3, $zero, 99     # לא מתבצעת בגלל ההסתעפות',
+    'done:  andi $t4, $t2, 6        # מסכה על הסכום (10 & 6 = 2)',
+    '       j    end                # קפיצה ישירה לסוף התוכנית',
+    '       addi $t5, $zero, 1      # לא מתבצעת בגלל הקפיצה',
+    'end:'].join('\n') },
+  { name: 'מקסימום של שני מספרים (7 פקודות בקוד, 6 ביצועים)', src: [
+    '        addi $t0, $zero, 17',
+    '        addi $t1, $zero, 42',
+    '        slt  $t2, $t0, $t1      # $t2 = 1 כי 17 < 42',
+    '        beq  $t2, $zero, first  # לא נלקחת, כי $t2 = 1',
+    '        add  $v0, $t1, $zero    # המקסימום הוא $t1',
+    '        j    end',
+    'first:  add  $v0, $t0, $zero',
+    'end:'].join('\n') }
+];
+
+if (typeof module !== 'undefined') module.exports = { excMsg, parseProgram, progInitState, PROGRAMS, assemble, execute, initState, EXAMPLES, CTL_ROWS, hex, bin, REGN, aluControl, ALUOPS, u32, s32 };
+
+/* ===== datapath geometry: components, wires, control lanes (viewBox 1800 x 1100) ===== */
+const VB = { w: 1800, h: 1100 };
+
+const ltr = s => '<bdi class="ltr" dir="ltr">' + s + '</bdi>';
+/* control signals: colour, meaning (calm palette, no yellow) */
+const SIGS = {
+  RegDst:   { c: '#2f7dd1', kind: 'sel',  he: 'בחירת אוגר היעד: ' + ltr('0 = rt, 1 = rd') },
+  RegWrite: { c: '#376827', kind: 'en',   he: 'כתיבה למקבץ האוגרים' },
+  ExtOp:    { c: '#a47dbd', kind: 'sel',  he: 'סוג הרחבת הקבוע: ' + ltr('1 = Sign, 0 = Zero') },
+  ALUSrc:   { c: '#14a38b', kind: 'sel',  he: 'האופרנד השני ל-' + ltr('ALU') + ': ' + ltr('0 = Read data 2') + ', ' + ltr('1') + ' = הקבוע' },
+  ALUOp:    { c: '#72ab2b', kind: 'sel',  he: 'קוד לבקר ה-' + ltr('ALU') + ': ' + ltr('00') + ' חיבור, ' + ltr('01') + ' חיסור, ' + ltr('10') + ' לפי ' + ltr('funct') + ', ' + ltr('11') + ' לפי ' + ltr('opcode') },
+  MemRead:  { c: '#1fa5cc', kind: 'en',   he: 'קריאה מזיכרון הנתונים' },
+  MemWrite: { c: '#e8782a', kind: 'en',   he: 'כתיבה לזיכרון הנתונים' },
+  MemtoReg: { c: '#c0479a', kind: 'sel',  he: 'מה נכתב לאוגר: ' + ltr('0') + ' = תוצאת ' + ltr('ALU') + ', ' + ltr('1') + ' = מהזיכרון' },
+  Branch:   { c: '#d94141', kind: 'en',   he: 'פקודת הסתעפות: ' + ltr('beq') + ' או ' + ltr('bne') + ' (נכנס ל-' + ltr('AND') + ' של ' + ltr('PCSrc') + ')' },
+  Bne:      { c: '#9a6b43', kind: 'en',   he: 'בוחר ' + ltr('NOT Zero') + ' במקום ' + ltr('Zero') + ' (' + ltr('1') + ' רק ב-' + ltr('bne') + ')' },
+  Jump:     { c: '#5a4fb0', kind: 'en',   he: 'קפיצה ישירה ' + ltr('j') },
+  PCSrc:    { c: '#5d143e', kind: 'en',   he: ltr('PCSrc = Branch AND Z') + ', כאשר ' + ltr('Z') + ' הוא ' + ltr('Zero') + ' או ' + ltr('NOT Zero') + ' לפי ' + ltr('Bne') }
+};
+const LANE0 = 806, LANE_DY = 22;
+/* order = riser x ascending (no crossings between the lanes) */
+const LANES = [
+  { s: 'RegDst',   x: 485,  pts: (y) => [[420, y], [485, y], [485, 583]],                       badge: [485, 610] },
+  { s: 'RegWrite', x: 620,  pts: (y) => [[420, y], [620, y], [620, 612]],                       badge: [620, 640] },
+  { s: 'ExtOp',    x: 715,  pts: (y) => [[420, y], [715, y], [715, 690]],                       badge: [715, 758] },
+  { s: 'ALUSrc',   x: 895,  pts: (y) => [[420, y], [895, y], [895, 633]],                       badge: [895, 668] },
+  { s: 'ALUOp',    x: 1030, pts: (y) => [[420, y], [1030, y], [1030, 752]],                     badge: [1030, 790] },
+  { s: 'MemRead',  x: 1150, pts: (y) => [[420, y], [1150, y], [1150, 640]],                     badge: [1150, 668] },
+  { s: 'MemWrite', x: 1230, pts: (y) => [[420, y], [1230, y], [1230, 640]],                     badge: [1230, 668] },
+  { s: 'MemtoReg', x: 1415, pts: (y) => [[420, y], [1415, y], [1415, 595]],                     badge: [1415, 625] },
+  { s: 'Bne',      x: 1490, pts: (y) => [[420, y], [1490, y], [1490, 360], [1125, 360], [1125, 320]],                     badge: [1490, 410] },
+  { s: 'Branch',   x: 1515, pts: (y) => [[420, y], [1515, y], [1515, 345], [1160, 345], [1160, 292], [1175, 292]],         badge: [1515, 410] },
+  { s: 'Jump',     x: 1540, pts: (y) => [[420, y], [1540, y], [1540, 198], [1265, 198], [1265, 178]],                     badge: [1540, 410] }
+];
+
+/* instruction-class helpers used by the "active" predicates */
+const K = t => t.key;
+const isK = (t, ...ks) => ks.includes(t.key);
+const U = {
+  rs:    t => isK(t, 'R-type', 'lw', 'sw', 'beq', 'bne', 'addi', 'andi'),
+  rtSrc: t => isK(t, 'R-type', 'sw', 'beq', 'bne'),
+  alu:   t => isK(t, 'R-type', 'lw', 'sw', 'beq', 'bne', 'addi', 'andi'),
+  imm:   t => isK(t, 'lw', 'sw', 'beq', 'bne', 'addi', 'andi'),
+  br:    t => isK(t, 'beq', 'bne'),
+  jmp:   t => isK(t, 'j'),
+  wr:    t => !!t.ctl.RegWrite
+};
+const A = () => true;
+
+/* ---------- components ---------- */
+const COMPS = [
+  { id: 'pc',    t: 'box',  x: 40,  y: 450, w: 50,  h: 110, label: ['PC'], st: [0, .06], on: A },
+  { id: 'imem',  t: 'box',  x: 140, y: 430, w: 150, h: 150, label: ['Instruction', 'memory'], ly: 462, st: [.06, .18], on: A, sub: [['Read', 'address']] },
+  { id: 'add4',  t: 'adder', x: 150, y: 48, w: 64, h: 110, label: ['Add'], st: [.04, .12], on: A },
+  { id: 'k4',    t: 'const', x: 80,  y: 60, w: 28, h: 20, label: ['4'], st: [0, .1], on: A },
+  { id: 'regs',  t: 'box',  x: 580, y: 420, w: 160, h: 192, label: ['Registers'], ly: 516, st: [.3, .42], on: t => U.rs(t) || U.rtSrc(t) || U.wr(t),
+    ports: [['Read register 1', 580, 450, 'l'], ['Read register 2', 580, 490, 'l'], ['Write register', 580, 548, 'l'], ['Write data', 580, 588, 'l'],
+            ['Read data 1', 740, 470, 'r'], ['Read data 2', 740, 563, 'r']] },
+  { id: 'rdmux', t: 'mux',  x: 470, y: 513, w: 30, h: 70, ins: [530, 566], out: 548, sel: [485, 583], sigs: 'RegDst', st: [.34, .42], on: t => U.wr(t) },
+  { id: 'sext',  t: 'box',  x: 660, y: 630, w: 110, h: 60, label: ['Sign', 'extend'], ly: 654, st: [.3, .42], on: U.imm,
+    ports: [] },
+  { id: 'alumux', t: 'mux', x: 880, y: 543, w: 30, h: 90, ins: [563, 613], out: 588, sel: [895, 633], sigs: 'ALUSrc', st: [.44, .52], on: U.alu },
+  { id: 'alu',   t: 'alu',  x: 930, y: 440, w: 110, h: 180, st: [.46, .58], on: U.alu },
+  { id: 'aluctl', t: 'box', x: 930, y: 692, w: 140, h: 60, label: ['ALU control'], ly: 725, st: [.4, .5], on: U.alu },
+  { id: 'dmem',  t: 'box',  x: 1145, y: 430, w: 125, h: 210, label: ['Data', 'memory'], ly: 520, st: [.6, .76], on: t => t.ctl.MemRead || t.ctl.MemWrite,
+    ports: [['Address', 1145, 490, 'l'], ['Write data', 1145, 600, 'l'], ['Read data', 1270, 500, 'r']] },
+  { id: 'wbmux', t: 'mux',  x: 1400, y: 495, w: 30, h: 100, ins: [520, 570], out: 545, sel: [1415, 595], sigs: 'MemtoReg', st: [.76, .84], on: t => U.wr(t) },
+  { id: 'ctl',   t: 'box',  x: 290, y: 790, w: 130, h: 255, label: ['Control', 'unit'], ly: 893, st: [.2, .3], on: A, round: true },
+  /* PC logic (top) */
+  { id: 'badd',  t: 'adder', x: 1000, y: 114, w: 64, h: 110, label: ['Add'], st: [.44, .58], on: U.br },
+  { id: 'bshift', t: 'box', x: 820, y: 179, w: 80, h: 46, label: ['Shift', 'left 2'], ly: 198, st: [.44, .52], on: U.br, round: true },
+  { id: 'jshift', t: 'box', x: 450, y: 250, w: 80, h: 46, label: ['Shift', 'left 2'], ly: 269, st: [.3, .4], on: U.jmp, round: true },
+  { id: 'jcat',  t: 'box',  x: 620, y: 250, w: 100, h: 46, label: ['Jump', 'address'], ly: 269, st: [.34, .46], on: U.jmp },
+  { id: 'notg',  t: 'not',  x: 1066, y: 292, w: 20, h: 16, st: [.6, .64], on: t => U.br(t) && t.ctl.Bne === 1 },
+  { id: 'zmux',  t: 'mux',  x: 1110, y: 250, w: 30, h: 70, ins: [270, 300], out: 285, sel: [1125, 320], sigs: 'Bne', st: [.62, .68], on: U.br },
+  { id: 'and1',  t: 'and',  x: 1175, y: 270, w: 40, h: 30, st: [.69, .75], on: U.br },
+  { id: 'pcmux', t: 'mux',  x: 1160, y: 78, w: 30, h: 100, ins: [103, 153], out: 128, sel: [1175, 178], sigs: 'PCSrc', st: [.8, .88], on: A },
+  { id: 'jmux',  t: 'mux',  x: 1250, y: 78, w: 30, h: 100, ins: [103, 153], nums: [1, 0], out: 128, sel: [1265, 178], sigs: 'Jump', st: [.82, .9], on: A }
+];
+
+/* ---------- wires ----------
+   k: bus (thick) | data | field ; st: [from,to] on the 0..1 cycle clock ; on(t): used by this instruction ;
+   v(t): numeric value chip ; lab: [x, y, anchor] ; nm: static name label [x,y,anchor,text]               */
+const W = [];
+const wire = (id, pts, o) => W.push(Object.assign({ id, pts, k: 'data', on: A }, o));
+const h32 = (x) => hex(x), rn = r => REGN[r] + ' (' + r + ')';
+
+/* fetch */
+wire('pc_imem', [[90, 505], [140, 505]], { st: [0, .07], cs: 0, v: t => 'PC=' + hex(t.pc), lab: [72, 580, 'middle'], nm: [115, 497, 'middle', ''] });
+wire('pc_add',  [[118, 505], [118, 136], [150, 136]], { st: [.04, .085] });
+wire('four',    [[108, 70], [150, 70]], { st: [.02, .06] });
+wire('pc4',     [[214, 103], [1160, 103]], { st: [.09, .2], v: t => 'PC+4=' + hex(t.pc4), lab: [270, 95, 'start'], nm: [] });
+wire('pc4_b',   [[975, 103], [975, 136], [1000, 136]], { st: [.4, .44], on: U.br, show: A, v: t => hex(t.pc4), lab: [966, 126, 'end'] });
+wire('pc4_j',   [[670, 103], [670, 250]], { st: [.3, .34], on: U.jmp, show: A, v: t => '0x' + (t.pc4 >>> 28).toString(16).toUpperCase(), lab: [678, 175, 'start'], nm: [662, 175, 'end', 'PC+4[31-28]'], nm2: [662, 192, 'end', '4 bits'] });
+wire('imem_out', [[290, 505], [340, 505]], { k: 'bus', st: [.1, .18] });
+wire('trunk_up', [[340, 505], [340, 273]], { k: 'bus', st: [.18, .278] });
+wire('trunk_dn', [[340, 505], [340, 790]], { k: 'bus', st: [.18, .3] });
+/* decode: fields */
+wire('f_rs',   [[340, 450], [580, 450]], { k: 'field', st: [.24, .34], on: U.rs, show: A, v: t => rn(t.rs), lab: [460, 442, 'middle'], nm: [350, 442, 'start', '[25-21]'] });
+wire('f_rt_a', [[340, 490], [440, 490]], { k: 'field', st: [.24, .282], on: t => U.rtSrc(t) || (U.wr(t) && t.ctl.RegDst === 0), show: A, nm: [350, 482, 'start', '[20-16]'] });
+wire('f_rt',   [[440, 490], [580, 490]], { k: 'field', st: [.282, .34], on: U.rtSrc, show: A, v: t => rn(t.rt), lab: [510, 482, 'middle'] });
+wire('f_rt_m', [[440, 490], [440, 530], [470, 530]], { k: 'field', st: [.3, .36], on: t => U.wr(t) && t.ctl.RegDst === 0 });
+wire('f_rd',   [[340, 566], [470, 566]], { k: 'field', st: [.24, .34], on: t => t.ctl.RegDst === 1, v: t => rn(t.rd), lab: [405, 558, 'middle'], nm: [350, 581, 'start', '[15-11]'] });
+wire('wreg',   [[500, 548], [580, 548]], { k: 'field', st: [.36, .44], on: U.wr, v: t => rn(t.wreg), lab: [540, 540, 'middle'] });
+wire('f_imm',  [[340, 660], [660, 660]], { k: 'field', st: [.25, .34], on: U.imm, show: A, v: t => '0x' + t.imm.toString(16).toUpperCase().padStart(4, '0'), lab: [438, 652, 'middle'], nm: [350, 652, 'start', '[15-0]'] });
+wire('f_func', [[340, 712], [930, 712]], { k: 'field', st: [.27, .4], on: t => t.key === 'R-type', v: t => bin(t.funct, 6), lab: [828, 704, 'middle'], nm: [350, 704, 'start', 'funct [5-0]'] });
+wire('f_op10', [[340, 735], [930, 735]], { k: 'field', st: [.28, .4], on: t => t.ctl.ALUOp === 3, v: t => bin(t.opcode & 3, 2), lab: [828, 751, 'middle'], nm: [350, 747, 'start', 'opcode[1-0]'] });
+wire('f_tgt',  [[340, 273], [450, 273]], { k: 'field', st: [.28, .31], on: U.jmp, show: A, v: t => '0x' + t.target.toString(16).toUpperCase().padStart(7, '0'), lab: [395, 264, 'middle'], nm: [368, 289, 'start', '[25-0]'], nm2: [368, 304, 'start', '26 bits'] });
+wire('jsh_o',  [[530, 273], [620, 273]], { st: [.31, .36], on: U.jmp, show: A, v: t => '0x' + t.jaddr28.toString(16).toUpperCase().padStart(7, '0'), lab: [575, 264, 'middle'], nm2: [575, 292, 'middle', '28 bits'] });
+wire('jaddr',  [[720, 273], [740, 273], [740, 60], [1230, 60], [1230, 103], [1250, 103]], { st: [.4, .6], on: t => t.ctl.Jump, show: A, v: t => hex(t.jaddr), lab: [950, 52, 'middle'], nm2: [950, 78, 'middle', '32 bits'] });
+/* register file outputs */
+wire('rd1',    [[740, 470], [930, 470]], { st: [.4, .48], on: U.alu, show: A, v: t => hex(t.rd1), lab: [868, 462, 'middle'], nm: [746, 462, 'start', '$RS'] });
+wire('rd2_a',  [[740, 563], [830, 563]], { st: [.4, .48], on: U.rtSrc, show: A, v: t => hex(t.rd2), lab: [831, 555, 'middle'], nm: [746, 555, 'start', '$RT'] });
+wire('rd2_b',  [[830, 563], [880, 563]], { st: [.48, .52], on: t => U.rtSrc(t) && U.alu(t) && t.ctl.ALUSrc === 0 });
+wire('rd2_m',  [[830, 563], [830, 650], [1095, 650], [1095, 600], [1145, 600]], { st: [.48, .7], on: t => !!t.ctl.MemWrite, v: t => hex(t.rd2), lab: [1062, 667, 'middle'] });
+wire('ext',    [[770, 660], [850, 660], [850, 613], [880, 613]], { st: [.42, .5], on: t => U.imm(t) && t.ctl.ALUSrc === 1, show: A, cu: U.imm, v: t => hex(t.ext), lab: [812, 676, 'middle'] });
+wire('ext_up', [[770, 660], [778, 660], [778, 202], [820, 202]], { st: [.44, .5], on: U.br });
+wire('bsh_o',  [[900, 202], [1000, 202]], { st: [.52, .56], on: U.br, show: A, v: t => hex(t.extSh), lab: [950, 194, 'middle'] });
+wire('alub',   [[910, 588], [930, 588]], { st: [.52, .55], on: U.alu });
+/* ALU */
+wire('aluctl_o', [[1000, 692], [1000, 582]], { k: 'field', st: [.5, .55], on: U.alu, v: t => bin(t.aluCtl, 4) + ' ' + (ALUOPS[t.aluCtl] ? ALUOPS[t.aluCtl][0] : ''), lab: [1008, 604, 'start'] });
+wire('zero',   [[1040, 512], [1052, 512], [1052, 300]], { k: 'field', st: [.56, .6], on: U.br, show: U.alu, v: t => 'Zero=' + t.zero, lab: [1058, 388, 'start'] });
+wire('z0',     [[1052, 300], [1052, 270], [1110, 270]], { k: 'field', st: [.6, .63], on: t => U.br(t) && t.ctl.Bne === 0 });
+wire('z1',     [[1052, 300], [1066, 300]], { k: 'field', st: [.6, .62], on: t => U.br(t) && t.ctl.Bne === 1 });
+wire('not_o',  [[1094, 300], [1110, 300]], { k: 'field', st: [.62, .64], on: t => U.br(t) && t.ctl.Bne === 1 });
+wire('alu_o',  [[1040, 545], [1080, 545]], { st: [.56, .6], on: t => U.alu(t) && (t.ctl.RegWrite || t.ctl.MemRead || t.ctl.MemWrite), show: U.alu, v: t => hex(t.aluRes), lab: [1080, 564, 'middle'] });
+wire('alu_m',  [[1080, 545], [1080, 490], [1145, 490]], { st: [.6, .66], on: t => t.ctl.MemRead || t.ctl.MemWrite });
+wire('alu_up', [[1080, 545], [1080, 410], [1360, 410], [1360, 520], [1400, 520]], { st: [.6, .78], on: t => U.wr(t) && t.ctl.MemtoReg === 0, v: t => hex(t.aluRes), lab: [1200, 402, 'middle'] });
+/* memory + write-back */
+wire('mem_o',  [[1270, 500], [1285, 500], [1285, 570], [1400, 570]], { st: [.7, .78], on: t => !!t.ctl.MemRead, v: t => hex(t.memData), lab: [1342, 562, 'middle'] });
+wire('wb',     [[1430, 545], [1470, 545], [1470, 775], [545, 775], [545, 588], [580, 588]], { st: [.8, 1], on: U.wr, v: t => hex(t.wdata), lab: [805, 768, 'middle'] });
+/* branch / jump logic */
+wire('b_o',    [[1064, 169], [1100, 169], [1100, 153], [1160, 153]], { st: [.56, .62], on: U.br, show: A, v: t => hex(t.brTarget), lab: [1108, 190, 'middle'] });
+wire('zm_o',   [[1140, 285], [1150, 285], [1150, 278], [1175, 278]], { k: 'field', st: [.68, .7], on: U.br });
+wire('pcsrc',  [[1215, 285], [1228, 285], [1228, 190], [1175, 190], [1175, 178]], { k: 'field', sig: 'PCSrc', st: [.75, .8], on: U.br, v: t => 'PCSrc=' + t.pcsrc, lab: [1236, 245, 'start'] });
+wire('pcs_o',  [[1190, 128], [1215, 128], [1215, 153], [1250, 153]], { st: [.82, .88], on: A });
+wire('pc_next', [[1280, 128], [1310, 128], [1310, 20], [65, 20], [65, 450]], { st: [.9, 1], on: A, v: t => hex(t.nextPc), lab: [700, 41, 'middle'] });
+
+/* control wires are generated from LANES */
+const CTRL_WIRES = LANES.map((L, i) => ({ s: L.s, y: LANE0 + i * LANE_DY, pts: L.pts(LANE0 + i * LANE_DY), x: L.x, badge: L.badge }));
+
+/* ===== SVG construction + per-frame rendering of the datapath ===== */
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const dstr = pts => 'M' + pts.map(p => p[0] + ' ' + p[1]).join(' L');
+function arrowPts(pts, s = 7) {
+  const [x2, y2] = pts[pts.length - 1], [x1, y1] = pts[pts.length - 2];
+  const dx = Math.sign(x2 - x1), dy = Math.sign(y2 - y1);
+  if (dx) return `${x2},${y2} ${x2 - dx * s},${y2 - s * 0.55} ${x2 - dx * s},${y2 + s * 0.55}`;
+  return `${x2},${y2} ${x2 - s * 0.55},${y2 - dy * s} ${x2 + s * 0.55},${y2 - dy * s}`;
+}
+const NO_ARROW = new Set(['imem_out', 'trunk_up', 'trunk_dn', 'rd2_a', 'alu_o', 'pc4', 'pc4_b', 'zero']);
+const DOTS = [
+  [118, 505, ['pc_imem']], [670, 103, ['pc4']], [975, 103, ['pc4']], [440, 490, ['f_rt', 'f_rt_m']],
+  [830, 563, ['rd2_a']], [1080, 545, ['alu_o']], [1080, 490, ['alu_m', 'alu_up']],
+  [778, 660, ['ext_up']], [1052, 300, ['z0', 'z1']], [340, 273, ['trunk_up']], [340, 450, ['f_rs']], [340, 490, ['f_rt_a']],
+  [340, 566, ['f_rd']], [340, 660, ['f_imm']], [340, 712, ['f_func']], [340, 735, ['f_op10']]
+];
+
+const R = { comps: {}, wires: {}, ctrl: {}, chips: [], dots: [], names: [], inner: {}, trace: null, T: 0, focus: null, showVals: true, showIdle: true, onlyActive: false };
+
+function buildSVG(svg) {
+  svg.setAttribute('viewBox', '10 8 1568 1052');
+  svg.innerHTML = '';
+  const defs = el('defs', null, svg);
+  const f = el('filter', { id: 'glow', x: '-30%', y: '-30%', width: '160%', height: '160%' }, defs);
+  el('feGaussianBlur', { stdDeviation: '2.2', result: 'b' }, f);
+  const mg = el('feMerge', null, f); el('feMergeNode', { in: 'b' }, mg); el('feMergeNode', { in: 'SourceGraphic' }, mg);
+  const gC = el('g', { id: 'gComps' }, svg), gB = el('g', { id: 'gBase' }, svg), gA = el('g', { id: 'gAct' }, svg),
+        gF = el('g', { id: 'gFlow' }, svg), gD = el('g', { id: 'gDots' }, svg), gK = el('g', { id: 'gCtrl' }, svg),
+        gN = el('g', { id: 'gNames' }, svg), gH = el('g', { id: 'gChips' }, svg);
+
+  /* ---- components ---- */
+  COMPS.forEach(c => {
+    const g = el('g', { class: 'comp', 'data-id': c.id }, gC);
+    let shape;
+    if (c.t === 'box') shape = el('rect', { x: c.x, y: c.y, width: c.w, height: c.h, rx: c.round ? 16 : 3 }, g);
+    else if (c.t === 'const') shape = el('rect', { x: c.x, y: c.y, width: c.w, height: c.h, rx: 3, class: 'kst' }, g);
+    else if (c.t === 'mux') shape = el('polygon', { points: `${c.x},${c.y} ${c.x + c.w},${c.y + 14} ${c.x + c.w},${c.y + c.h - 14} ${c.x},${c.y + c.h}` }, g);
+    else if (c.t === 'adder') {
+      const { x, y, w, h } = c;
+      shape = el('polygon', { points: `${x},${y} ${x + w},${y + h * .27} ${x + w},${y + h * .73} ${x},${y + h} ${x},${y + h * .62} ${x + w * .24},${y + h * .5} ${x},${y + h * .38}` }, g);
+    } else if (c.t === 'alu') {
+      const { x, y, w } = c;
+      shape = el('polygon', { points: `${x},${y} ${x + w},${y + 60} ${x + w},${y + 120} ${x},${y + 180} ${x},${y + 116} ${x + 32},${y + 90} ${x},${y + 64}` }, g);
+    } else if (c.t === 'not') {
+      const { x, y, w, h } = c;
+      shape = el('polygon', { points: `${x},${y} ${x},${y + h} ${x + w},${y + h / 2}` }, g);
+      el('circle', { cx: x + w + 4, cy: y + h / 2, r: 4, class: 'bubble' }, g);
+    } else if (c.t === 'and') {
+      const { x, y, w, h } = c;
+      shape = el('path', { d: `M${x} ${y} H${x + w / 2} A${w / 2} ${h / 2} 0 0 1 ${x + w / 2} ${y + h} H${x} Z` }, g);
+    } else if (c.t === 'or') {
+      const { x, y, w, h } = c;
+      shape = el('path', { d: `M${x} ${y} Q${x + w * .35} ${y + h / 2} ${x} ${y + h} Q${x + w * .75} ${y + h} ${x + w} ${y + h / 2} Q${x + w * .75} ${y} ${x} ${y} Z` }, g);
+    }
+    shape.setAttribute('class', (shape.getAttribute('class') || '') + ' shape');
+    if (c.bubble) el('circle', { cx: c.x - 4, cy: c.y + 8, r: 4, class: 'bubble' }, g);
+    if (c.label) {
+      const lh = 15, cx = c.t === 'alu' ? c.x + 66 : c.x + c.w / 2;
+      const cy = (c.ly != null ? c.ly : c.y + c.h / 2 - (c.label.length - 1) * lh / 2 + 5);
+      const rot = c.t === 'adder' ? 0 : 0;
+      c.label.forEach((s, i) => el('text', { x: c.t === 'adder' ? c.x + c.w * .5 : cx, y: (c.t === 'adder' ? c.y + c.h / 2 + 5 : cy) + i * lh, 'text-anchor': 'middle', class: 'clabel' + (c.t === 'const' ? ' k' : '') }, g, s));
+    }
+    if (c.t === 'alu') {
+      el('text', { x: c.x + 72, y: c.y + 96, 'text-anchor': 'middle', class: 'clabel big' }, g, 'ALU');
+      el('text', { x: c.x + c.w - 6, y: c.y + 76, 'text-anchor': 'end', class: 'port' }, g, 'Zero');
+      el('text', { x: c.x + c.w - 6, y: c.y + 114, 'text-anchor': 'end', class: 'port' }, g, 'Result');
+    }
+    if (c.ports) c.ports.forEach(p => el('text', { x: p[3] === 'l' ? p[1] + 6 : p[1] - 6, y: p[2] + 4, 'text-anchor': p[3] === 'l' ? 'start' : 'end', class: 'port' }, g, p[0]));
+    if (c.id === 'imem') { el('text', { x: 146, y: 509, class: 'port' }, g, 'Read address'); }
+    if (c.t === 'mux') {
+      c.ins.forEach((py, i) => el('text', { x: c.x + 5, y: py + 4, class: 'mi', 'data-i': c.nums ? c.nums[i] : i }, g, String(c.nums ? c.nums[i] : i)));
+    }
+    R.comps[c.id] = { c, g, shape, st: '' };
+  });
+  /* "ALU control" label sub-text + control unit extras */
+  const ctlG = R.comps.ctl.g;
+  el('text', { x: 355, y: 932, 'text-anchor': 'middle', class: 'nm' }, ctlG, 'opcode');
+  R.ctlChip = el('text', { x: 355, y: 950, 'text-anchor': 'middle', class: 'cchip' }, ctlG, '');
+  R.ctlChip2 = el('text', { x: 355, y: 968, 'text-anchor': 'middle', class: 'cchip2' }, ctlG, '');
+  el('text', { x: 346, y: 783, class: 'nm', 'text-anchor': 'start' }, gN, 'Opcode [31-26]');
+
+  /* ---- data wires ---- */
+  W.forEach(w => {
+    const d = dstr(w.pts);
+    const base = el('path', { d, class: 'wb ' + w.k }, gB);
+    const act = el('path', { d, class: 'wa ' + w.k }, gA);
+    const flow = el('path', { d, class: 'wf ' + w.k }, gF);
+    let abase = null, aact = null;
+    if (!NO_ARROW.has(w.id) && w.k !== 'bus') {
+      abase = el('polygon', { points: arrowPts(w.pts, w.k === 'field' ? 6 : 8), class: 'ab' }, gB);
+      aact = el('polygon', { points: arrowPts(w.pts, w.k === 'field' ? 6 : 8), class: 'aa' }, gA);
+    }
+    const L = act.getTotalLength();
+    act.style.strokeDasharray = '0 ' + (L + 20);
+    if (w.sig) { act.style.stroke = SIGS[w.sig].c; if (aact) aact.style.fill = SIGS[w.sig].c; }
+    R.wires[w.id] = { w, base, act, flow, abase, aact, L, p: -1 };
+    if (w.nm && w.nm[3]) el('text', { x: w.nm[0], y: w.nm[1], 'text-anchor': w.nm[2], class: 'nm' }, gN, w.nm[3]);
+    if (w.nm2 && w.nm2[3]) el('text', { x: w.nm2[0], y: w.nm2[1], 'text-anchor': w.nm2[2], class: 'nm' }, gN, w.nm2[3]);
+    if (w.v && w.lab) {
+      const g = el('g', { class: 'chip', 'data-w': w.id }, gH);
+      const r = el('rect', { rx: 4, class: 'chipbg' }, g);
+      const tx = el('text', { x: w.lab[0], y: w.lab[1], 'text-anchor': w.lab[2], class: 'chipt' }, g, '');
+      R.chips.push({ w, g, r, tx });
+    }
+  });
+  DOTS.forEach(d => { const c = el('circle', { cx: d[0], cy: d[1], r: 4, class: 'dot' }, gD); R.dots.push({ c, ids: d[2] }); });
+
+  /* ---- control wires ---- */
+  CTRL_WIRES.forEach(cw => {
+    const S = SIGS[cw.s], d = dstr(cw.pts);
+    const g = el('g', { class: 'cw', 'data-sig': cw.s }, gK);
+    const base = el('path', { d, class: 'cb', stroke: S.c }, g);
+    const act = el('path', { d, class: 'ca', stroke: S.c }, g);
+    const flow = el('path', { d, class: 'cf' }, g);
+    const hit = el('path', { d, class: 'chit' }, g);
+    const ar = el('polygon', { points: arrowPts(cw.pts, 8), fill: S.c, class: 'car' }, g);
+    const L = act.getTotalLength();
+    act.style.strokeDasharray = '0 ' + (L + 20);
+    const nm = el('text', { x: cw.x < 560 ? cw.x + 8 : 428, y: cw.y - 4, class: 'cname', fill: S.c }, g, cw.s);
+    const bg = el('g', { class: 'badge' }, g);
+    el('circle', { cx: cw.badge[0], cy: cw.badge[1], r: 11, fill: '#fff', stroke: S.c, 'stroke-width': 2.2 }, bg);
+    const bt = el('text', { x: cw.badge[0], y: cw.badge[1] + 4, 'text-anchor': 'middle', class: 'btxt', fill: S.c }, bg, '');
+    R.ctrl[cw.s] = { cw, S, g, base, act, flow, ar, nm, bt, bg, L };
+    hit.addEventListener('mouseenter', () => setFocus(cw.s, true));
+    hit.addEventListener('mouseleave', () => setFocus(null, true));
+    hit.addEventListener('click', () => setFocus(R.focus === cw.s ? null : cw.s, false));
+  });
+  /* mux select value chips + gate labels */
+}
+
+/* ---- state for one instruction ---- */
+function ctrlState(t) {
+  const out = {};
+  const c = t.ctl;
+  for (const s of Object.keys(SIGS)) {
+    if (s === 'PCSrc') continue;
+    let v = c[s];
+    const S = SIGS[s];
+    let st;
+    if (v === 'X') st = 'x';
+    else if (S.kind === 'en') st = v ? 'on' : 'off';
+    else st = 'sel';
+    let txt = v === 'X' ? (s === 'ALUOp' ? 'XX' : 'X') : (s === 'ALUOp' ? bin(v, 2) : String(v));
+    out[s] = { v, st, txt };
+  }
+  return out;
+}
+function setTrace(t) {
+  R.trace = t;
+  R.cs = ctrlState(t);
+  R.pcs = { v: t.pcsrc, st: U.br(t) ? (t.pcsrc ? 'on' : 'off') : 'off', txt: String(t.pcsrc) };
+  R.chips.forEach(ch => {
+    const used = !!ch.w.on(t);
+    const vis = ch.w.show ? !!ch.w.show(t) : used;          /* chip is drawn: the value exists on the wire */
+    const cu = ch.w.cu ? !!ch.w.cu(t) : used;               /* the instruction really uses this value */
+    ch.on = vis; ch.dim = vis && !cu;
+    if (vis) {
+      ch.tx.textContent = ch.w.v(t);
+      const b = ch.tx.getBBox();
+      ch.r.setAttribute('x', b.x - 4); ch.r.setAttribute('y', b.y - 1);
+      ch.r.setAttribute('width', b.width + 8); ch.r.setAttribute('height', b.height + 2);
+    }
+  });
+  /* component inner texts */
+  updateInner(t);
+  /* control unit labels */
+  R.ctlChip.textContent = bin(t.opcode, 6);
+  R.ctlChip2.textContent = t.key === 'R-type' ? ('R-type · ' + t.name) : t.name;
+  R.wiresOn = {};
+  W.forEach(w => { R.wiresOn[w.id] = !!w.on(t); });
+  Object.keys(R.ctrl).forEach(s => {
+    const c = R.ctrl[s];
+    const cs = s === 'PCSrc' ? R.pcs : R.cs[s];
+    c.cs = cs; c.bt.textContent = cs.txt;
+    c.nm.textContent = s + ' = ' + cs.txt;
+  });
+  R.pcsrcChip = R.chips.find(c => c.w.id === 'pcsrc');
+  R.lastKey = null;
+}
+
+const INNER = [];
+function updateInner(t) {
+  const g = R.comps;
+  const set = (id, key, x, y, txt, cls, anc) => {
+    const k = id + key; let n = R.inner[k];
+    if (!n) n = R.inner[k] = el('text', { x, y, 'text-anchor': anc || 'middle', class: cls || 'inner' }, g[id].g, '');
+    n.textContent = txt; return n;
+  };
+  set('imem', 'i', 215, 558, hex(t.word), 'inner');
+  set('imem', 'j', 215, 574, t.name === '?' ? '' : '', 'inner');
+  const dm = g.dmem.c;
+  set('dmem', 'a', dm.x + 62, 560, t.ctl.MemRead || t.ctl.MemWrite ? 'addr ' + hex(t.aluRes) : '', 'inner');
+  set('dmem', 'b', dm.x + 62, 578, t.ctl.MemRead ? 'data ' + hex(t.memData) : t.ctl.MemWrite ? 'store ' + hex(t.rd2) : '', 'inner');
+  set('alu', 'a', 985, 560, '', 'inner');
+  set('aluctl', 'a', 1000, 744, U.alu(t) ? bin(t.ctl.ALUOp, 2) + ' | ' + (t.key === 'R-type' ? bin(t.funct, 6) : t.ctl.ALUOp === 3 ? 'op=' + bin(t.opcode & 3, 2) : 'XXXXXX') : '', 'inner sm');
+  /* שם יחידת ההרחבה לפי ExtOp: 0 = הרחבה באפסים */
+  const sxl = g.sext && g.sext.g.querySelectorAll('.clabel');
+  if (sxl && sxl.length > 1) sxl[0].textContent = t.ctl.ExtOp === 0 ? 'Zero' : 'Sign';
+}
+
+/* ---- per-frame update ---- */
+function renderFrame(T) {
+  const t = R.trace; if (!t) return;
+  R.T = T;
+  /* data wires */
+  for (const id in R.wires) {
+    const o = R.wires[id], w = o.w, on = R.wiresOn[id];
+    const p = on ? clamp01((T - w.st[0]) / (w.st[1] - w.st[0])) : 0;
+    const key = on ? Math.round(p * 400) : -1;
+    if (key === o.p) continue;
+    o.p = key;
+    if (on) {
+      o.act.style.strokeDasharray = `${p * o.L} ${o.L + 20}`;
+      o.act.style.opacity = p > 0 ? 1 : 0;
+      o.flow.style.opacity = p >= 1 ? 1 : 0;
+      if (o.aact) o.aact.style.opacity = p >= 1 ? 1 : 0;
+    } else {
+      o.act.style.opacity = 0; o.flow.style.opacity = 0; if (o.aact) o.aact.style.opacity = 0;
+    }
+    o.base.classList.toggle('idle', !on && T > w.st[1]);
+    if (o.abase) o.abase.classList.toggle('idle', !on && T > w.st[1]);
+  }
+  R.chips.forEach(ch => {
+    const o = R.wires[ch.w.id];
+    const show = R.showVals && ch.on && (!ch.dim || R.showIdle) && T >= (ch.w.cs != null ? ch.w.cs : ch.w.st[1]) - 0.001;
+    ch.g.style.opacity = show ? 1 : 0;
+    ch.g.classList.toggle('dim', !!ch.dim);
+  });
+  R.dots.forEach(d => {
+    const on = d.ids.some(i => R.wiresOn[i] && T >= R.wires[i].w.st[1] - .001);
+    d.c.classList.toggle('on', on);
+  });
+  /* control wires: appear in decode stage */
+  for (const s in R.ctrl) {
+    const c = R.ctrl[s], cs = c.cs;
+    const st0 = s === 'PCSrc' ? 0 : .26, st1 = .42;
+    const p = clamp01((T - st0) / (st1 - st0));
+    const shown = s !== 'PCSrc';
+    if (!shown) continue;
+    const focusDim = R.focus && R.focus !== s;
+    c.g.classList.toggle('dim', !!focusDim);
+    c.g.classList.toggle('foc', R.focus === s);
+    c.g.setAttribute('data-st', cs.st);
+    c.act.style.strokeDasharray = `${(cs.st === 'on' || cs.st === 'sel' ? p : 0) * c.L} ${c.L + 20}`;
+    c.flow.style.opacity = (cs.st === 'on' || cs.st === 'sel') && p >= 1 ? 1 : 0;
+    c.ar.style.opacity = (cs.st === 'on' || cs.st === 'sel') && p >= 1 ? 1 : (cs.st === 'x' ? .15 : .35);
+    c.bg.style.opacity = T >= .26 ? 1 : 0;
+    c.nm.style.opacity = T >= .26 || true ? 1 : 0;
+    c.base.style.opacity = T >= .22 ? (cs.st === 'x' ? .22 : cs.st === 'off' ? .3 : .18) : .14;
+    c.bt.setAttribute('fill', cs.st === 'x' ? '#8a97a0' : c.S.c);
+  }
+  /* PCSrc is a derived signal drawn as a data-path wire: highlight it when its table row is selected */
+  const pcw = R.wires.pcsrc;
+  if (pcw) [pcw.base, pcw.act, pcw.abase, pcw.aact].forEach(n => { if (n) n.classList.toggle('foc', R.focus === 'PCSrc'); });
+  /* PCSrc (derived) chip */
+  /* components */
+  for (const id in R.comps) {
+    const o = R.comps[id], c = o.c;
+    const on = c.on(t);
+    let st = T < c.st[0] ? 'wait' : (on ? (T >= c.st[1] ? 'done' : 'run') : 'idle');
+    if (T < .001) st = 'wait';
+    if (o.st !== st) { o.st = st; o.g.setAttribute('data-st', st); }
+    if (c.t === 'mux') {
+      let sel = -1;
+      const v = R.cs && c.sigs && c.sigs !== 'PCSrc' ? R.cs[c.sigs].v : (c.sigs === 'PCSrc' ? t.pcsrc : null);
+      if (c.id === 'jmux') sel = t.ctl.Jump ? 1 : 0;
+      else if (typeof v === 'number') sel = v;
+      if (!(on || ['pcmux', 'jmux'].includes(id))) sel = -1;
+      const key = sel + ':' + (T >= c.st[0] + .02 ? 1 : 0);
+      if (o.selKey !== key) {
+        o.selKey = key;
+        o.g.querySelectorAll('.mi').forEach(m => m.classList.toggle('sel', T >= c.st[0] + .02 && +m.getAttribute('data-i') === sel));
+      }
+    }
+  }
+  if (R.ctlChip) R.ctlChip.parentNode.setAttribute('data-st', T >= .2 ? 'done' : 'wait');
+  const gate = { imemi: .16, regsb: .42, dmema: .66, dmemb: .74, aluctla: .5 };
+  for (const k in gate) if (R.inner[k]) R.inner[k].style.opacity = T >= gate[k] ? 1 : 0;
+}
+
+function setFocus(s, hover) {
+  R.focus = s;
+  renderFrame(R.T);
+  if (typeof onFocus === 'function') onFocus(s);
+}
+
+/* ===== UI: controls, animation clock, side panel ===== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const L = s => '<span class="ltr">' + esc(s) + '</span>';
+const MIX = new RegExp('(?:[A-Za-z$][\\w$]*|0x[0-9a-fA-F]+|\\d+)(?:(?:\\s*[=+<>&|]\\s*|\\s*-\\s*)(?:[A-Za-z$][\\w$]*|0x[0-9a-fA-F]+|\\d+))*', 'g');
+function mixed(s) {
+  let out = '', i = 0, m; MIX.lastIndex = 0;
+  while ((m = MIX.exec(s))) { out += esc(s.slice(i, m.index)) + '<span class="ltr">' + esc(m[0]) + '</span>'; i = m.index + m[0].length; }
+  return out + esc(s.slice(i));
+}
+const rname = r => REGN[r] + ' (' + r + ')';
+const STAGES = [
+  ['Fetch', 'הבאת פקודה'], ['Decode', 'פענוח וקריאת אוגרים'], ['Execute', 'ביצוע ב-ALU'], ['Memory', 'גישה לזיכרון'], ['Write back', 'כתיבה ועדכון PC']
+];
+const BOUNDS = [0, .2, .4, .6, .8, 1];
+const EDGE = 1 - 1e-6;      /* חזית השעון: רק בסוף המחזור האוגרים והזיכרון מתעדכנים (כולם יחד) */
+const CYCLE_SEC = 12;
+const FIELD_COL = { op: '#52667f', rs: '#3f86b0', rt: '#3c9186', rd: '#6a9a55', sh: '#8b8579', fn: '#bd8657', im: '#bd6a85', tg: '#7b82b6' };
+const S = { mode: 'single', P: null, loadId: 0, E: [], idx: 0, ex: null, st0: initState(), t: null, T: 0, playing: false, stopAt: null, speed: 1, auto: false, waitNext: 0, dirty: true };
+
+function loadEx(ex) {
+  S.ex = ex; S.t = execute(ex.word, ex.pc, S.st0);
+  S.T = 0; S.stopAt = null; S.dirty = true; S.loadId++;
+  setTrace(S.t);
+  buildInstrCard(); buildSigTable(); buildRegs(); buildMem(); buildRes(); highlightTable();
+  $('err').textContent = '';
+  S.lastStage = -1; S.regKey = '';
+  updateSide(true); updateBtns();
+}
+function setIdx(i) {
+  S.idx = (i + EXAMPLES.length) % EXAMPLES.length;
+  $('sel').value = String(S.idx);
+  loadEx(EXAMPLES[S.idx]);
+  $('asm').value = S.ex.asm;
+}
+
+/* ---- instruction card ---- */
+function buildInstrCard() {
+  const t = S.t, w = t.word;
+  const bits = [];
+  const f = (cls, n, v, nm, d) => bits.push(`<div class="fld" style="--g:${n};background:${FIELD_COL[cls]}"><div class="n">${nm}</div><div class="b">${bin(v, n)}</div><div class="d">${d}</div></div>`);
+  if (t.opcode === 0) {
+    f('op', 6, t.opcode, 'opcode', t.opcode); f('rs', 5, t.rs, 'rs', REGN[t.rs]); f('rt', 5, t.rt, 'rt', REGN[t.rt]);
+    f('rd', 5, t.rd, 'rd', REGN[t.rd]); f('sh', 5, t.shamt, 'shamt', t.shamt); f('fn', 6, t.funct, 'funct', '0x' + t.funct.toString(16));
+  } else if (t.opcode === 2) {
+    f('op', 6, t.opcode, 'opcode', t.opcode); f('tg', 26, t.target, 'target', '0x' + t.target.toString(16).toUpperCase());
+  } else {
+    f('op', 6, t.opcode, 'opcode', t.opcode); f('rs', 5, t.rs, 'rs', REGN[t.rs]); f('rt', 5, t.rt, 'rt', REGN[t.rt]);
+    f('im', 16, t.imm, 'immediate', (t.imm & 0x8000 && t.ctl.ExtOp === 1) ? s32((t.imm << 16) >> 16) : t.imm);
+  }
+  const type = t.opcode === 0 ? 'R' : t.opcode === 2 ? 'J' : 'I';
+  $('cInstr').innerHTML = `<h3>הפקודה</h3><div class="asmline">${esc(S.ex.asm)}</div>
+    <div class="meta"><span>כתובת (PC): ${L(hex(t.pc))}</span><span>קידוד: ${L(hex(t.word))}</span><span>פורמט ${type}</span></div>${S.mode === 'prog' && S.ex.note ? `<div class="meta" style="margin-top:6px"><b>הערה:</b> ${mixed(S.ex.note)}</div>` : ''}
+    <div class="fields">${bits.join('')}</div>`;
+}
+
+/* ---- control signals table ---- */
+const SIG_ORDER = ['RegDst', 'ALUSrc', 'MemtoReg', 'RegWrite', 'MemRead', 'MemWrite', 'Branch', 'Bne', 'Jump', 'ExtOp', 'ALUOp', 'PCSrc'];
+function buildSigTable() {
+  const rows = SIG_ORDER.map(s => `<tr data-s="${s}"${s === 'PCSrc' ? ' class="der"' : ''}><td><i class="dot" style="background:${SIGS[s].c}"></i><b class="ltr">${s}</b>${s === 'PCSrc' ? '<span class="tag">נגזר</span>' : ''}</td><td><span class="v" id="sv_${s}">-</span></td><td class="m">${SIGS[s].he}</td></tr>`);
+  $('cCtl').innerHTML = `<h3>אותות הבקרה (לחיצה על שורה מדגישה את הקו)</h3><table class="sigtbl">${rows.join('')}</table><div class="meta" style="margin-top:4px">${L('PCSrc')} אינו פלט של יחידת הבקרה: הוא נגזר בנתיב הנתונים מ-${L('Branch')}, ${L('Bne')} ו-${L('Zero')}.</div>`;
+  $('cCtl').querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => { const s = tr.dataset.s; setFocus(R.focus === s ? null : s); }));
+  updateSigVals();
+}
+function updateSigVals() {
+  SIG_ORDER.forEach(s => {
+    const n = $('sv_' + s); if (!n) return;
+    const cs = s === 'PCSrc' ? R.pcs : R.cs[s];
+    n.textContent = cs.txt;
+    n.className = 'v ' + (cs.st === 'on' || cs.st === 'sel' ? 'on' : cs.st);
+    n.style.background = (cs.st === 'on' || cs.st === 'sel') ? SIGS[s].c : '';
+  });
+}
+function onFocus(s) {
+  document.querySelectorAll('.sigtbl tr').forEach(tr => tr.classList.toggle('foc', tr.dataset.s === s));
+}
+
+/* ---- registers & memory ---- */
+function buildRegs() {
+  $('cRegs').innerHTML = '<h3>מקבץ האוגרים</h3><div class="regs" id="regs"></div>';
+  const g = $('regs');
+  for (let i = 0; i < 32; i++) {
+    const d = document.createElement('div'); d.className = 'reg'; d.id = 'rg' + i;
+    g.appendChild(d);
+  }
+  refreshRegs(true);
+}
+function refreshRegs(force) {
+  const t = S.t, T = S.T;
+  const wrote = T >= EDGE, reads = T >= .34;
+  const key = [wrote, reads, S.t.word, S.loadId].join();
+  if (!force && key === S.regKey) return; S.regKey = key;
+  const regs = wrote ? t.st.regs : S.st0.regs;
+  for (let i = 0; i < 32; i++) {
+    const d = $('rg' + i);
+    d.innerHTML = `<b>${REGN[i].padEnd(6, ' ').replace(/ /g, '\u00a0')}</b>${hex(regs[i])}`;
+    let c = 'reg';
+    if (S.mode === 'prog' && S.P && S.P.mod.has(i)) c += ' m';
+    if (reads && ((U.rs(t) && i === t.rs) || (U.rtSrc(t) && i === t.rt))) c += ' r';
+    if (wrote && i === t.written) c += ' w';
+    d.className = c;
+  }
+}
+function buildMem() {
+  $('cMem').innerHTML = '<h3>זיכרון הנתונים</h3><div class="mems" id="mems"></div>';
+  refreshMem(true);
+}
+function refreshMem(force) {
+  const t = S.t, T = S.T;
+  const done = T >= EDGE, key = [done, S.t.word, S.loadId].join();
+  if (!force && key === S.memKey) return; S.memKey = key;
+  const addrs = []; for (let i = 0; i < 8; i++) addrs.push(0x10010000 + 4 * i);
+  const acc = (t.ctl.MemRead || t.ctl.MemWrite) ? u32(t.aluRes) : null;
+  const extra = new Set(S.st0.mem.keys()); if (done) t.st.mem.forEach((v, a) => extra.add(a)); if (acc != null) extra.add(acc);
+  [...extra].filter(a => !addrs.includes(a)).sort((a, b) => a - b).forEach(a => addrs.push(a));
+  const mem = (done ? t.st.mem : S.st0.mem);
+  $('mems').innerHTML = addrs.map(a => {
+    const v = mem.has(a) ? mem.get(a) : 0;
+    let c = 'reg';
+    if (acc === a && T >= .6) c += (t.ctl.MemWrite ? (done ? ' w' : '') : ' r');
+    return `<div class="${c}"><b>${hex(a)}</b> ${hex(v)}</div>`;
+  }).join('');
+}
+function buildRes() {
+  const t = S.t, parts = [];
+  parts.push(`<div><span class="k">PC:</span> ${L(hex(t.pc))} ← ${L(hex(t.nextPc))}</div>`);
+  if (t.written >= 0) parts.push(`<div><span class="k">אוגר:</span> ${L(rname(t.written))}: ${L(hex(S.st0.regs[t.written]))} ← ${L(hex(t.st.regs[t.written]))} <span class="k">(${s32(t.st.regs[t.written])})</span></div>`);
+  else if (t.ctl.RegWrite && t.wreg === 0) parts.push('<div>הכתיבה ל-$zero מתבטלת</div>');
+  else parts.push('<div><span class="k">אוגרים:</span> ללא שינוי (RegWrite = 0)</div>');
+  if (t.memWritten != null) parts.push(`<div><span class="k">זיכרון:</span> ${L('Mem[' + hex(t.memWritten) + ']')}: ${L(hex(memRead(S.st0, t.memWritten)))} ← ${L(hex(t.st.mem.get(t.memWritten)))}</div>`);
+  $('cRes').innerHTML = '<h3>תוצאת הפקודה</h3><div class="res" id="resBody">' + parts.join('') + '</div>';
+}
+
+/* ---- stage explanations (Hebrew + LTR islands) ---- */
+function aluSym(t) { return ({ 0: '&', 1: '|', 2: '+', 6: '-', 7: '<', 12: 'NOR' })[t.aluCtl] || '?'; }
+function explTexts(t) {
+  const c = t.ctl, asm = S.ex.asm;
+  const E = [];
+  E.push(`${L('PC = ' + hex(t.pc))} מצביע לזיכרון הפקודות, שמחזיר את הפקודה ${L(hex(t.word))} ${L('(' + asm + ')')}. במקביל המחבר העליון מחשב ${L('PC + 4 = ' + hex(t.pc4))}.`);
+  let d;
+  if (t.key === 'R-type') d = `הבקר קורא את ${L('opcode = ' + bin(t.opcode, 6))} (R-type) ומפיק את אותות הבקרה. השדות: ${L('rs = ' + rname(t.rs))}, ${L('rt = ' + rname(t.rt))}, ${L('rd = ' + rname(t.rd))}, ${L('funct = ' + bin(t.funct, 6))} ${L('(' + t.name + ')')}. מקבץ האוגרים קורא ${L(REGN[t.rs] + ' = ' + hex(t.rd1))} ו-${L(REGN[t.rt] + ' = ' + hex(t.rd2))}.`;
+  else if (t.key === 'j') d = `${L('opcode = ' + bin(t.opcode, 6))} ${L('(j)')}. שדה ה-${L('target[25-0]')} = ${L('0x' + t.target.toString(16).toUpperCase())} נשלח ליחידת הזזה ב-2 (הוראות מיושרות ל-4 בתים) ← ${L('28 bits')}: ${L('0x' + t.jaddr28.toString(16).toUpperCase().padStart(7, '0'))}, ומצורפות לפניו 4 הסיביות העליונות של ${L('PC+4')} (${L('[31-28]')} = ${L('0x' + (t.pc4 >>> 28).toString(16).toUpperCase())}). אין צורך בקריאת אוגרים, והבקר מפעיל ${L('Jump')}.`;
+  else d = `הבקר קורא ${L('opcode = ' + bin(t.opcode, 6))} ${L('(' + t.name + ')')} ומפיק את אותות הבקרה. השדות: ${L('rs = ' + rname(t.rs))}, ${L('rt = ' + rname(t.rt))}, ${L('imm = 0x' + t.imm.toString(16).toUpperCase().padStart(4, '0'))}. יחידת ההרחבה ${L('(' + 'ExtOp = ' + c.ExtOp + ')')} מרחיבה ל-32 סיביות ${c.ExtOp === 1 ? 'בהרחבת סימן' : 'באפסים (Zero Extend)'}: ${L(hex(t.ext))}.${U.rs(t) ? ' מקבץ האוגרים קורא ' + L(REGN[t.rs] + ' = ' + hex(t.rd1)) + (U.rtSrc(t) ? ' ו-' + L(REGN[t.rt] + ' = ' + hex(t.rd2)) : '') + '.' : ''}`;
+  E.push(d);
+  let x;
+  switch (t.key) {
+    case 'R-type': x = `${L('ALUOp = 10')}: בקר ה-ALU מסתכל על ${L('funct')} ומפיק ${L(bin(t.aluCtl, 4))} ${L('(' + ALUOPS[t.aluCtl][0] + ')')}. ה-ALU מחשב ${L(hex(t.aluA) + ' ' + aluSym(t) + ' ' + hex(t.aluB) + ' = ' + hex(t.aluRes))}.${t.name === 'slt' ? ` ההשוואה בסימן: ${L(s32(t.aluA) + ' < ' + s32(t.aluB))} ${t.aluRes ? 'נכון' : 'לא נכון'}, ולכן התוצאה ${L(String(t.aluRes))}.` : ''}`; break;
+    case 'lw': case 'sw': x = `${L('ALUSrc = 1')}: האופרנד השני הוא הקבוע, ${L('ALUOp = 00')} (חיבור). כתובת הזיכרון: ${L(hex(t.aluA) + ' + ' + hex(t.ext) + ' = ' + hex(t.aluRes))}.`; break;
+    case 'beq': case 'bne': x = `${L('ALUOp = 01')} (חיסור): ${L(hex(t.aluA) + ' - ' + hex(t.aluB) + ' = ' + hex(t.aluRes))}, לכן ${L('Zero = ' + t.zero)}. במקביל מחבר ההסתעפות מחשב ${L('PC+4 + (offset << 2) = ' + hex(t.brTarget))}. ${L('Bne = ' + c.Bne)} בוחר ב-${c.Bne ? L('NOT Zero') : L('Zero')} = ${L(String(t.zeroSel))}, ו-${L('Branch AND ' + t.zeroSel)} = ${L(String(t.pcsrc))} ← ${t.pcsrc ? 'ההסתעפות נלקחת' : 'ההסתעפות לא נלקחת'}.`; break;
+    case 'j': x = `ה-ALU אינו נחוץ. כתובת הקפיצה הסופית (32 סיביות): ${L('{PC+4[31-28], target<<2}')} = ${L('{0x' + (t.pc4 >>> 28).toString(16).toUpperCase() + ', 0x' + t.jaddr28.toString(16).toUpperCase().padStart(7, '0') + '}')} = ${L(hex(t.jaddr))}.`; break;
+    default: x = `${L('ALUSrc = 1')}: האופרנד השני הוא הקבוע. ${c.ALUOp === 3 ? L('ALUOp = 11') + ': בקר ה-ALU מסתכל על ' + L('opcode[1-0] = ' + bin(t.opcode & 3, 2)) + ', ' : L('ALUOp = 00') + ' (חיבור): '}${L(bin(t.aluCtl, 4))} ${L('(' + ALUOPS[t.aluCtl][0] + ')')} ← ${L(hex(t.aluA) + ' ' + aluSym(t) + ' ' + hex(t.aluB) + ' = ' + hex(t.aluRes))}.`;
+  }
+  E.push(x);
+  if (c.MemRead) E.push(`${L('MemRead = 1')}: נקרא הערך ${L(hex(t.memData))} מהכתובת ${L(hex(t.aluRes))}.`);
+  else if (c.MemWrite) E.push(`${L('MemWrite = 1')}: הערך ${L(hex(t.rd2))} (מתוך ${L(REGN[t.rt])}) נכתב לכתובת ${L(hex(t.aluRes))}.`);
+  else E.push(`הפקודה לא ניגשת לזיכרון הנתונים: ${L('MemRead = 0')}, ${L('MemWrite = 0')}. הזיכרון לא משתנה.`);
+  let w;
+  if (c.RegWrite) w = `${L('RegWrite = 1')}: ${L('RegDst = ' + c.RegDst)} בוחר את האוגר ${L(rname(t.wreg))}, ${L('MemtoReg = ' + c.MemtoReg)} בוחר את הערך ${L(hex(t.wdata))}${t.wreg === 0 ? ' (כתיבה ל-$zero מתבטלת)' : ''}.`;
+  else w = `${L('RegWrite = 0')}: אף אוגר לא משתנה.`;
+  const why = c.Jump ? 'כתובת הקפיצה (Jump = 1)' : t.pcsrc ? 'יעד ההסתעפות (PCSrc = 1)' : 'PC + 4';
+  w += ` ה-PC מתעדכן: ${L('PC = ' + hex(t.nextPc))} (${why.includes('PC + 4') ? L('PC + 4') : why}). כל העדכונים (אוגר, זיכרון ו-${L('PC')}) מתבצעים יחד בחזית השעון בסוף המחזור.`;
+  E.push(w);
+  return E;
+}
+function buildExpl() {
+  const E = explTexts(S.t); S.E = E;
+  $('cExpl').innerHTML = '<h3>מה קורה בכל שלב</h3><div class="expl">' + E.map((s, i) => `<p id="ex${i}"><b class="s"><span class="ltr">${i + 1} · ${STAGES[i][0]}</span> –</b> ${s}</p>`).join('') + '</div>';
+}
+
+/* ---- control table ---- */
+const TBL = [['R-type', '0'], ['lw', '35'], ['sw', '43'], ['beq', '4'], ['bne', '5'], ['j', '2'], ['addi', '8'], ['andi', '12']];
+const TCOLS = ['RegDst', 'ALUSrc', 'MemtoReg', 'RegWrite', 'MemRead', 'MemWrite', 'Branch', 'Bne', 'Jump', 'ExtOp', 'ALUOp'];
+function buildTable() {
+  const head = `<tr><th class="in">Inst</th><th class="in">Op</th>${TCOLS.map((c, i) => `<th class="out${i === 0 ? ' sepc' : ''}">${c}</th>`).join('')}</tr>`;
+  const body = TBL.map(([k, op]) => {
+    const r = CTL_ROWS[k];
+    return `<tr data-k="${k}" class="${EXTENSION.has(k) ? 'ext' : ''}"><td>${k}${EXTENSION.has(k) ? '*' : ''}</td><td>${op}</td>${TCOLS.map((c, i) => {
+      let v = r[c]; if (c === 'ALUOp') v = v === X ? 'XX' : bin(v, 2);
+      return `<td class="${i === 0 ? 'sep' : ''}">${v}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  $('cTbl').innerHTML = `<details open><summary>טבלת הבקרה המלאה (כניסות משמאל, יציאות מימין)</summary><table class="ct">${head}${body}</table><div class="meta" style="margin-top:6px">X = לא משנה. הפקודות מסוג R-type: add, sub, and, or, nor, slt.</div></details>`;
+}
+function highlightTable() { document.querySelectorAll('table.ct tr[data-k]').forEach(tr => tr.classList.toggle('cur', tr.dataset.k === S.t.key)); }
+
+/* ---- caption bar ---- */
+function updateCaption(si) {
+  const H = $('capH'), C = $('capT'); if (!H) return;
+  const P = S.P, prog = S.mode === 'prog' && P;
+  if (prog && P.done) {
+    const ch = [...P.mod].sort((a, b) => a - b).map(i => L(REGN[i] + ' = ' + (Math.abs(s32(P.st.regs[i])) > 65535 ? hex(P.st.regs[i]) : s32(P.st.regs[i]))));
+    H.textContent = 'התוכנית הסתיימה';
+    C.innerHTML = `בוצעו ${P.count} פקודות, וה-${L('PC')} יצא מגבולות התוכנית (${L(hex(P.pc))}). אוגרים ששונו: ${ch.length ? ch.join(', ') : 'אין'}.` + (P.st.mem.size ? ` זיכרון: ${[...P.st.mem].map(([a, v]) => L('Mem[' + hex(a) + '] = ' + s32(v))).join(', ')}.` : '');
+    return;
+  }
+  if (si < 0) {
+    H.textContent = prog ? `פקודה מספר ${P.count + 1} בתוכנית` : 'מוכן להרצה';
+    C.innerHTML = `הפקודה ${L(S.ex.asm)} טעונה${prog && S.ex.note ? ': ' + mixed(S.ex.note) : S.ex.note && S.idx >= 0 ? ' (' + esc(S.ex.note) + ')' : ''}. לחצו על ▶ הרץ, או גררו את סרגל ההתקדמות למעלה, כדי לראות איך אותות הבקרה מתנהגים בכל שלב.`;
+    return;
+  }
+  H.innerHTML = `<span class="ltr">${si + 1} · ${STAGES[si][0]}</span> – ${STAGES[si][1]}`;
+  C.innerHTML = S.E[si] || '';
+}
+
+/* ---- program mode ---- */
+function progLoad(i) {
+  const p = parseProgram(PROGRAMS[i].src);
+  S.P = { i, p, st: progInitState(), pc: p.base, count: 0, done: false, mod: new Set(), seen: new Set() };
+  progShow();
+}
+function progShow() {
+  const P = S.P;
+  if (P.pc < P.p.base || P.pc >= P.p.end) { P.done = true; S.lastStage = -2; S.dirty = true; updateBtns(); buildProgCard(); refreshRegs(true); return; }
+  const it = P.p.items[(P.pc - P.p.base) / 4];
+  S.st0 = P.st;
+  loadEx({ asm: it.text, word: it.word, pc: P.pc, note: it.comment });
+  buildProgCard();
+}
+function progAdvance() {
+  const P = S.P; if (P.done) return;
+  const t = S.t;
+  P.st = t.st; P.seen.add(P.pc); P.count++;
+  if (t.written > 0) P.mod.add(t.written);
+  P.pc = t.nextPc;
+  if (P.pc < P.p.base || P.pc >= P.p.end) { S.st0 = P.st; S.T = 1; S.playing = false; S.waitNext = 0; S.stopAt = null; }
+  progShow();
+}
+function progNext() { if (!S.P || S.P.done) return; S.playing = false; S.waitNext = 0; progAdvance(); }
+function buildProgCard() {
+  const P = S.P, c = $('cProg'); if (!c) return;
+  const cur = P.done ? -1 : (P.pc - P.p.base) / 4;
+  const rows = P.p.items.map((it, i) => {
+    const cls = i === cur ? 'cur' : P.seen.has(it.addr) ? 'did' : '';
+    const lab = it.labels.map(l => `<i>${esc(l)}:</i>`).join(' ');
+    return `<div class="pl ${cls}" id="pl${i}"><span class="pa">${hex(it.addr)}</span><span class="pt">${lab ? lab + ' ' : ''}${esc(it.text)}</span></div>`;
+  }).join('');
+  const st = P.done ? `<b>הסתיימה</b> אחרי ${P.count} פקודות` : `פקודות שבוצעו: <b>${P.count}</b> · ${L('PC = ' + hex(P.pc))}`;
+  c.innerHTML = `<h3>התוכנית: ${mixed(PROGRAMS[P.i].name)}</h3><div class="meta" style="margin-bottom:6px">${st}</div><div id="progList">${rows}</div>`;
+  const list = $('progList'), el = $('pl' + cur);
+  if (el) list.scrollTop = Math.max(0, el.offsetTop - list.clientHeight / 2 + el.offsetHeight / 2);
+}
+function setMode(m) {
+  S.mode = m; S.auto = false; $('chkAuto').checked = false; S.waitNext = 0;
+  $('rowSingle').hidden = m !== 'single'; $('rowProg').hidden = m !== 'prog'; $('cProg').hidden = m !== 'prog';
+  $('modeSingle').classList.toggle('on', m === 'single'); $('modeProg').classList.toggle('on', m === 'prog');
+  $('autoLbl').lastChild.textContent = m === 'prog' ? ' המשך אוטומטית לפקודה הבאה' : ' רצף אוטומטי של כל הפקודות';
+  S.playing = false; S.stopAt = null;
+  if (m === 'prog') progLoad(+$('progSel').value || 0);
+  else { S.st0 = initState(); S.P = null; setIdx(S.idx >= 0 ? S.idx : 0); }
+  updateBtns(); fitFs();
+}
+function seqNext() {
+  if (S.mode === 'prog') { progAdvance(); if (!S.P.done) play(); }
+  else { setIdx((S.idx < 0 ? 0 : S.idx) + 1); play(); }
+}
+
+/* ---- side panel refresh ---- */
+function stageOf(T) { return Math.min(4, Math.floor(T * 5 - 1e-9)); }
+function updateSide(force) {
+  const T = S.T, si = T <= 0 ? -1 : stageOf(T);
+  if (force) { buildExpl(); S.lastStage = -2; }
+  if (si !== S.lastStage) {
+    S.lastStage = si;
+    document.querySelectorAll('.stg').forEach((n, i) => { n.classList.toggle('cur', i === si); n.classList.toggle('done', i < si || T >= 1); });
+    for (let i = 0; i < 5; i++) { const p = $('ex' + i); if (p) p.className = i === si ? 'cur' : (i < si || T >= 1 ? 'done' : ''); }
+    updateCaption(si);
+  }
+  if (!S.scrubbing) $('scrub').value = String(Math.round(T * 1000));
+  $('clkEdge').classList.toggle('on', T >= EDGE);
+  document.querySelectorAll('.stg i').forEach((n, i) => { n.style.width = (clamp01((T - BOUNDS[i]) / .2) * 100) + '%'; });
+  refreshRegs(false); refreshMem(false);
+  if (force) updateSigVals();
+  const h = $('hint'); if (h) h.style.display = (T === 0 && !S.playing) ? 'flex' : 'none';
+}
+
+/* ---- buttons / clock ---- */
+function updateBtns() {
+  const pg = S.mode === 'prog' && S.P;
+  $('btnPlay').textContent = S.playing ? '⏸ עצור' : pg ? (S.P.done ? '↻ הרץ מחדש' : S.T >= 1 ? '▶ הפקודה הבאה' : '▶ הרץ') : (S.T >= 1 ? '↻ הרץ שוב' : '▶ הרץ');
+  document.documentElement.style.setProperty('--fs', (1 / Math.max(.4, S.speed)).toFixed(2) + 's');
+  $('spv').textContent = S.speed.toFixed(2).replace(/\.?0+$/, '') + '×';
+}
+function play() {
+  if (S.mode === 'prog' && S.P) {
+    if (S.P.done) progLoad(S.P.i);
+    else if (S.T >= 1) { progAdvance(); if (S.P.done) { updateBtns(); return; } }
+  } else if (S.T >= 1) S.T = 0;
+  S.playing = true; S.stopAt = null; S.dirty = true; updateBtns();
+}
+function pause() { S.playing = false; S.stopAt = null; updateBtns(); }
+function step() {
+  if (S.mode === 'prog' && S.P) {
+    if (S.P.done) progLoad(S.P.i);
+    else if (S.T >= 1) { progAdvance(); if (S.P.done) { updateBtns(); return; } }
+  } else if (S.T >= 1) S.T = 0;
+  const nxt = BOUNDS.find(b => b > S.T + 1e-6);
+  S.stopAt = nxt; S.playing = true; updateBtns();
+}
+function reset() { S.T = 0; S.playing = false; S.stopAt = null; S.dirty = true; S.waitNext = 0; updateBtns(); }
+function loadFromText() {
+  try {
+    const asm = $('asm').value.trim();
+    const PC0 = 0x00400020, word = assemble(asm, PC0);
+    const t0 = execute(word, PC0, S.st0);
+    if (t0.exc) throw new Error(excMsg(t0));
+    S.idx = -1; $('sel').value = 'custom';
+    loadEx({ asm, word, pc: PC0, note: 'פקודה מותאמת' });
+  } catch (e) { $('err').textContent = e.message; }
+}
+let lastTs = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = lastTs ? Math.min(.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
+  if (S.playing) {
+    S.T += dt * S.speed / CYCLE_SEC; S.dirty = true;
+    if (S.stopAt != null && S.T >= S.stopAt) { S.T = S.stopAt; pause(); }
+    else if (S.T >= 1) {
+      S.T = 1; S.playing = false; updateBtns();
+      if (S.auto) S.waitNext = 1.6 / S.speed;
+    }
+  } else if (S.waitNext > 0) {
+    S.waitNext -= dt;
+    if (S.waitNext <= 0) { S.waitNext = 0; seqNext(); }
+  }
+  if (S.dirty) { S.dirty = false; renderFrame(S.T); updateSide(false); }
+}
+function goT(T) { S.T = T; S.playing = false; S.stopAt = null; S.waitNext = 0; S.dirty = true; renderFrame(T); updateSide(false); updateBtns(); }
+
+/* ---- fullscreen ---- */
+function toggleFs() {
+  const app = $('app');
+  const isFs = document.fullscreenElement || app.classList.contains('pfs');
+  if (isFs) {
+    if (document.fullscreenElement) document.exitFullscreen(); app.classList.remove('pfs');
+  } else if (app.requestFullscreen) {
+    app.requestFullscreen().catch(() => app.classList.add('pfs'));
+  } else app.classList.add('pfs');
+  setTimeout(() => { $('btnFs').textContent = (document.fullscreenElement || app.classList.contains('pfs')) ? '⤡ יציאה ממסך מלא' : '⤢ מסך מלא'; fitFs(); }, 150);
+}
+function fitFs() {
+  const app = $('app'), m = document.querySelector('main');
+  if (!(document.fullscreenElement || app.classList.contains('pfs'))) { app.style.removeProperty('--mainh'); return; }
+  const top = m.getBoundingClientRect().top - app.getBoundingClientRect().top + app.scrollTop;
+  app.style.setProperty('--mainh', Math.max(420, app.clientHeight - top) + 'px');
+}
+
+/* ---- init ---- */
+function init() {
+  buildSVG($('dp'));
+  const groups = { R: 'פקודות R', I: 'פקודות I (קבוע)', M: 'גישה לזיכרון', B: 'הסתעפות', J: 'קפיצה' };
+  const sel = $('sel');
+  Object.keys(groups).forEach(g => {
+    const og = document.createElement('optgroup'); og.label = groups[g];
+    EXAMPLES.forEach((e, i) => { if (e.g === g) { const o = document.createElement('option'); o.value = i; o.textContent = e.asm + '   —   ' + e.note; og.appendChild(o); } });
+    sel.appendChild(og);
+  });
+  PROGRAMS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; $('progSel').appendChild(o); });
+  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'פקודה מותאמת…'; oc.hidden = true; sel.appendChild(oc);
+  sel.addEventListener('change', () => { if (sel.value !== 'custom') { reset(); setIdx(+sel.value); } });
+  $('btnAsm').addEventListener('click', () => { reset(); loadFromText(); });
+  $('asm').addEventListener('keydown', e => { if (e.key === 'Enter') { reset(); loadFromText(); } });
+  $('btnPlay').addEventListener('click', () => S.playing ? pause() : play());
+  $('btnStep').addEventListener('click', step);
+  $('btnReset').addEventListener('click', reset);
+  $('btnPrev').addEventListener('click', () => { reset(); setIdx((S.idx < 0 ? 0 : S.idx) - 1); });
+  $('btnNext').addEventListener('click', () => { reset(); setIdx((S.idx < 0 ? 0 : S.idx) + 1); });
+  $('speed').addEventListener('input', e => { S.speed = Math.pow(2, +e.target.value); updateBtns(); });
+  $('chkAuto').addEventListener('change', e => { S.auto = e.target.checked; if (S.auto && S.T >= 1) S.waitNext = 1 / S.speed; });
+  $('chkVals').addEventListener('change', e => { R.showVals = e.target.checked; S.dirty = true; });
+  $('chkIdle').addEventListener('change', e => { R.showIdle = e.target.checked; S.dirty = true; });
+  $('btnFs').addEventListener('click', toggleFs);
+  document.addEventListener('fullscreenchange', () => { $('btnFs').textContent = document.fullscreenElement ? '⤡ יציאה ממסך מלא' : '⤢ מסך מלא'; setTimeout(fitFs, 120); });
+  window.addEventListener('resize', fitFs);
+  $('modeSingle').addEventListener('click', () => { if (S.mode !== 'single') setMode('single'); });
+  $('modeProg').addEventListener('click', () => { if (S.mode !== 'prog') setMode('prog'); });
+  $('progSel').addEventListener('change', () => { pause(); progLoad(+$('progSel').value); });
+  $('btnPNext').addEventListener('click', progNext);
+  $('btnPReset').addEventListener('click', () => { pause(); progLoad(S.P.i); });
+  $('btnPRun').addEventListener('click', () => {
+    if (S.speed < 4) { $('speed').value = '2'; S.speed = 4; }
+    S.auto = true; $('chkAuto').checked = true; play(); updateBtns();
+  });
+  $('scrub').addEventListener('input', e => { S.scrubbing = true; goT(+e.target.value / 1000); S.scrubbing = false; });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') { e.preventDefault(); S.playing ? pause() : play(); }
+    else if (e.code === 'ArrowLeft') { if (S.mode === 'prog') progNext(); else { reset(); setIdx(S.idx + 1); } }
+    else if (e.code === 'ArrowRight') { if (S.mode === 'single') { reset(); setIdx(S.idx - 1); } }
+    else if (e.key === 'f' || e.key === 'F') toggleFs();
+  });
+  buildTable();
+  setIdx(0);
+  document.querySelectorAll('.stg').forEach((n, i) => n.innerHTML = `<b><span class="ltr">${i + 1} · ${STAGES[i][0]}</span></b> ${STAGES[i][1]}<i></i>`);
+  updateBtns();
+  requestAnimationFrame(frame);
+}
+window.addEventListener('DOMContentLoaded', init);
+
+</script>
+</body>
+</html>

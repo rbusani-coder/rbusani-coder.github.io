@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<!-- © רם בוסני 2027. כל הזכויות שמורות. -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סיכוני נתונים בצנרת (MIPS32)</title>
+<meta name="claude:search" content="הדמיה אינטראקטיבית בעברית של סיכוני נתונים בצנרת של מעבד MIPS32, על נתיב הנתונים המלא עם Forwarding unit, Hazard detection unit והמרבב RegDst, בתצוגת מחזור שעון בודד. בוחרים דוגמה, מתקדמים מחזור שעון אחר מחזור שעון ורואים את ארבע הבדיקות של יחידת ההעברה קדימה, את הקו שמגיע לכניסות 1 ו-2 של המרבבים ForwardA ו-ForwardB, את חציית מקבץ האוגרים ואת הזרקת האפסים ב-load-use. Pipeline data hazards forwarding animation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--chipink:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--chipink:#10151f}}
+:root[data-theme="dark"]{--chipink:#10151f}
+/* layout: controls and example buttons on top; full pipeline datapath for one clock pulse; checks and explanation beside it in full screen, below it otherwise */
+:root{
+  --bg:#f4f6fa; --panel:#ffffff; --ink:#1d2738; --muted:#5d6b82; --line:#c3ccd9;
+  --accent:#2f5fb3; --shape:#1d2738; --preg:#b9c0cc; --ctl:#1a9bc7;
+  --fw1:#17753f; --fw2:#62b62f; --stall:#e87a1d; --stallbg:#fde6d2; --split:#d6409f;
+  --i0:#7b4fc4; --i1:#2463c9; --i2:#8a5a2b; --i3:#b0392b; --i4:#54657f; --i5:#3b3f9a;
+  --disp:"Heebo",system-ui,"Segoe UI",Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141a24; --panel:#1c2431; --ink:#e7ecf4; --muted:#9aa7bc; --line:#46546b; --accent:#8db4ff;
+  --shape:#dde4f0; --preg:#55617a; --ctl:#4cc3ea;
+  --fw1:#4fc788; --fw2:#b0e672; --stall:#ff9d4a; --stallbg:#553518; --split:#f07fc4;
+  --i0:#b69cf0; --i1:#7fb4ff; --i2:#d6a06a; --i3:#f08a7c; --i4:#aab8cf; --i5:#9da2f5; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#141a24; --panel:#1c2431; --ink:#e7ecf4; --muted:#9aa7bc; --line:#46546b; --accent:#8db4ff;
+  --shape:#dde4f0; --preg:#55617a; --ctl:#4cc3ea;
+  --fw1:#4fc788; --fw2:#b0e672; --stall:#ff9d4a; --stallbg:#553518; --split:#f07fc4;
+  --i0:#b69cf0; --i1:#7fb4ff; --i2:#d6a06a; --i3:#f08a7c; --i4:#aab8cf; --i5:#9da2f5; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--disp);font-size:16px;line-height:1.5}
+main{max-width:1320px;margin:0 auto;padding:18px 16px 36px;display:flex;flex-direction:column;gap:14px}
+.en,code{font-family:var(--mono);direction:ltr;unicode-bidi:isolate;font-size:.92em}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+h1{font-size:1.6rem;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:1rem;margin:0 0 6px;font-weight:700}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header p{margin:2px 0 0;color:var(--muted);max-width:72ch}
+</style>
+<header>
+  <h1>סיכוני נתונים בצנרת <span class="en">MIPS32</span></h1>
+  <p>נתיב הנתונים של הצנרת במחזור שעון אחד. בוחרים דוגמה ומתקדמים מחזור שעון אחר מחזור שעון: רואים מה בודקת יחידת ההעברה קדימה, מאיזו נקודה לאיזו כניסה במרבב עובר הערך, ומתי יחידת איתור הסיכונים משהה את הצנרת. המרבב <span class="en">RegDst</span> בשלב <span class="en">EX</span> בוחר את אוגר היעד: <span class="en">Rt</span> בפקודת <span class="en">lw</span>, <span class="en">Rd</span> בפקודה מסוג <span class="en">R</span>.</p>
+</header>
+
+<style>
+.controls{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.row>span.lab{color:var(--muted);font-size:.9rem}
+.play button{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:7px 13px;cursor:pointer}
+.play button.main{background:var(--accent);color:var(--chipink);border-color:var(--accent);font-weight:700;font-size:1.05rem;padding:8px 20px}
+.cyc{font-weight:800;font-size:1.1rem;font-variant-numeric:tabular-nums;min-width:10ch}
+#progs button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 13px;cursor:pointer;font-size:.93rem}
+#progs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--chipink);font-weight:700}
+#exNote{margin:0;color:var(--muted);font-size:.93rem}
+</style>
+<section class="panel controls" aria-label="בקרה">
+  <div class="row play">
+    <button type="button" id="bNext" class="main">המחזור הבא</button>
+    <button type="button" id="bPrev">המחזור הקודם</button>
+    <button type="button" id="bAgain">הצג שוב</button>
+    <button type="button" id="bPlay">הרצה רצופה</button>
+    <button type="button" id="bReset">מההתחלה</button>
+    <button type="button" id="bFull">מסך מלא</button>
+    <button type="button" id="bChecks" aria-pressed="true">הסתר בדיקות</button>
+    <button type="button" id="bStory" aria-pressed="true">הסתר הסבר</button>
+    <button type="button" id="bTime" aria-pressed="true">הסתר תרשים צנרת</button>
+    <span class="cyc" id="cycLabel"></span>
+    <span class="lab">מהירות</span>
+    <input type="range" id="speed" min="0.4" max="2.5" step="0.1" value="1" aria-label="מהירות האנימציה">
+  </div>
+  <div class="row" id="progs"><span class="lab">דוגמה</span></div>
+  <p id="exNote"></p>
+</section>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.side{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.side{grid-template-columns:1fr}}
+.scroll{overflow-x:auto;direction:ltr}
+svg{display:block}
+svg text{font-family:var(--mono);fill:var(--ink)}
+svg text.he{font-family:var(--disp)}
+svg text.c{fill:var(--ctl)}
+#dp{min-width:940px;width:100%;height:auto}
+.w{fill:none;stroke:var(--shape);stroke-width:2.6}
+.k{fill:none;stroke:var(--ctl);stroke-width:2.2}
+.k.hot,.w.hot{stroke-width:5}
+.box{fill:var(--panel);stroke:var(--shape);stroke-width:2.4}
+.kbox{fill:var(--panel);stroke:var(--ctl);stroke-width:2.4}
+.preg{fill:var(--preg);stroke:var(--shape);stroke-width:1.2}
+.dot{fill:var(--shape)}
+.ov{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.chip{transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .4s}
+.tok text{paint-order:stroke;stroke:var(--panel);stroke-width:6px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-size:.88rem;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:26px;height:0;border-top:5px solid;display:inline-block;border-radius:3px}
+
+.noChecks #pChecks,.noStory #pStory,.noChecks.noStory .side{display:none}
+.noChecks .side,.noStory .side{grid-template-columns:1fr}
+.fs.noChecks.noStory .stage{grid-template-columns:minmax(0,1fr)}
+.fs main{max-width:none;padding:8px 10px;gap:8px;height:100vh}
+.fs header,.fs .legend,.fs #exNote,.fs .note{display:none}
+.fs .panel{padding:8px 10px}
+.fs .controls{gap:6px}
+.fs .stage{grid-template-columns:minmax(0,1fr) 400px;flex:1;min-height:0;direction:ltr}
+.fs .stage>*{direction:rtl}
+.fs .side{grid-template-columns:1fr;align-content:start;overflow-y:auto}
+.fs .dpPanel{display:flex;align-items:center;justify-content:center;min-height:0}
+.fs .dpPanel .scroll{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fs #dp{min-width:0;max-width:100%;max-height:100%;width:auto;height:100%}
+</style>
+<div class="stage">
+<section class="panel dpPanel">
+  <div class="scroll"><svg id="dp" viewBox="0 0 1545 1018" role="img" aria-label="נתיב הנתונים בצנרת עם יחידת העברה קדימה ויחידת איתור סיכונים, במחזור השעון הנוכחי">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    </defs>
+    <!-- clock badge and half-cycle indicator -->
+    <rect x="1190" y="16" width="292" height="44" rx="12" fill="var(--accent)"/><text id="tClock" x="1336" y="46" text-anchor="middle" font-size="22" font-weight="600" style="fill:var(--chipink)"></text>
+    <rect id="ph1" x="1190" y="70" width="146" height="28" rx="6" fill="var(--split)" opacity=".15"/><rect id="ph2" x="1336" y="70" width="146" height="28" rx="6" fill="var(--split)" opacity=".15"/>
+    <text class="he" x="1263" y="89" text-anchor="middle" font-size="13" direction="rtl">חצי ראשון: כתיבה</text><text class="he" x="1409" y="89" text-anchor="middle" font-size="13" direction="rtl">חצי שני: קריאה</text>
+
+    <!-- control wires (blue) -->
+    <path id="bPC" class="k" marker-end="url(#ah)" d="M356 36H53V443"/><text class="c" transform="translate(76,250) rotate(-90)" text-anchor="middle" font-size="15" font-weight="600">PCWrite</text>
+    <path id="bIFW" class="k" marker-end="url(#ah)" d="M356 58H256V287"/><text class="c" transform="translate(279,175) rotate(-90)" text-anchor="middle" font-size="15" font-weight="600">IF/IDWrite</text>
+    <path id="bSel" class="k" marker-end="url(#ah)" d="M506 75H672V156"/>
+    <path id="bMR" class="k" marker-end="url(#ah)" d="M838 213V54H508"/><text id="tMR" class="c" x="672" y="46" text-anchor="middle" font-size="14" font-weight="600">ID/EX.MemRead</text>
+    <path class="k" marker-end="url(#ah)" d="M620 262H655"/><text class="c" x="606" y="268" text-anchor="middle" font-size="17">0</text>
+    <path class="k" marker-end="url(#ah)" d="M687 163H750"/><path class="k" marker-end="url(#ah)" d="M687 213H750"/><path class="k" marker-end="url(#ah)" d="M687 267H750"/>
+    <path class="k" marker-end="url(#ah)" d="M790 163H1060V222H1109"/><path class="k" marker-end="url(#ah)" d="M790 213H1048V267H1109"/>
+    <path class="k" marker-end="url(#ah)" d="M1149 222H1312V268H1347"/>
+    <path id="bEMRW" class="k" marker-end="url(#ah)" d="M1163 222V765H1102"/><text id="tEMRW" class="c" transform="translate(1184,340) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600">EX/MEM.RegWrite</text>
+    <path id="bMWRW" class="k" marker-end="url(#ah)" d="M1387 268H1416V822H1102"/><text id="tMWRW" class="c" transform="translate(1437,660) rotate(-90)" text-anchor="middle" font-size="13" font-weight="600">MEM/WB.RegWrite</text>
+    <path id="bRD" class="k" marker-end="url(#ah)" d="M1061 641V662"/><text id="tRD" class="c" x="1061" y="635" text-anchor="middle" font-size="12" font-weight="600">RegDst</text>
+    <path id="bFA" class="k" marker-end="url(#ah)" d="M997 754V442H941V424"/><path id="bFB" class="k" marker-end="url(#ah)" d="M967 754V600H941V568"/>
+    <text id="tFA" class="c" transform="translate(1015,668) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600">ForwardA</text>
+    <text id="tFB" class="c" transform="translate(985,668) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600">ForwardB</text>
+    <circle cx="838" cy="213" r="4" fill="var(--ctl)"/><circle cx="1163" cy="222" r="4" fill="var(--ctl)"/>
+
+    <!-- data wires (black) -->
+    <path class="w" marker-end="url(#ah)" d="M66 480H96"/><path class="w" marker-end="url(#ah)" d="M224 484H245"/>
+    <path id="bRs" class="w" marker-end="url(#ah)" d="M285 484H316V67H354"/>
+    <path class="w" marker-end="url(#ah)" d="M316 216H454"/><path class="w" marker-end="url(#ah)" d="M316 340H524"/>
+    <path class="w" marker-end="url(#ah)" d="M316 484H341V393H524"/>
+    <path class="w" marker-end="url(#ah)" d="M526 213H655"/>
+    <path class="w" marker-end="url(#ah)" d="M655 347H750"/><path class="w" marker-end="url(#ah)" d="M655 491H750"/>
+    <path class="w" marker-end="url(#ah)" d="M790 348H923"/><path class="w" marker-end="url(#ah)" d="M790 492H923"/>
+    <path class="w" marker-end="url(#ah)" d="M957 374H1031"/><path class="w" marker-end="url(#ah)" d="M957 510H1031"/>
+    <path class="w" marker-end="url(#ah)" d="M1011 510V579H1109"/>
+    <path class="w" marker-end="url(#ah)" d="M1092 451H1109"/>
+    <path class="w" marker-end="url(#ah)" d="M1149 431H1208"/><path class="w" marker-end="url(#ah)" d="M1149 579H1208"/>
+    <path class="w" marker-end="url(#ah)" d="M1182 431V617H1347"/>
+    <path class="w" d="M1182 617H835V385"/><path class="w" marker-end="url(#ah)" d="M835 385H923"/><path class="w" marker-end="url(#ah)" d="M835 528H923"/>
+    <path class="w" marker-end="url(#ah)" d="M1325 431H1347"/>
+    <path class="w" marker-end="url(#ah)" d="M1387 431H1435"/><path class="w" marker-end="url(#ah)" d="M1387 492H1435"/>
+    <path class="w" marker-end="url(#ah)" d="M1467 460H1487V893H382V507H524"/>
+    <path class="w" d="M852 893V408"/><path class="w" marker-end="url(#ah)" d="M852 408H923"/><path class="w" marker-end="url(#ah)" d="M852 551H923"/>
+    <path class="w" marker-end="url(#ah)" d="M285 649H750"/><path class="w" marker-end="url(#ah)" d="M285 676H750"/><path class="w" marker-end="url(#ah)" d="M285 714H750"/>
+    <path id="bRs1" class="w" marker-end="url(#ah)" d="M790 649H885V775H952"/><path id="bRs2" class="w" marker-end="url(#ah)" d="M790 676H903V798H952"/>
+    <path class="w" marker-end="url(#ah)" d="M790 714H1024V722H1044"/><path class="w" marker-end="url(#ah)" d="M903 686H1044"/><path class="w" marker-end="url(#ah)" d="M1076 714H1109"/>
+    <path id="bHRd" class="w" marker-end="url(#ah)" d="M872 676V765H422V89"/>
+    <path class="w" marker-end="url(#ah)" d="M1149 714H1347"/><path id="bEMRd" class="w" marker-end="url(#ah)" d="M1239 714V782H1102"/>
+    <path class="w" d="M1387 714H1398"/><path class="w" marker-end="url(#ah)" d="M1398 714V852H410V469H524"/><path id="bMWRd" class="w" marker-end="url(#ah)" d="M1398 805H1102"/>
+    <g class="dot"><circle cx="316" cy="216" r="4.5"/><circle cx="316" cy="340" r="4.5"/><circle cx="316" cy="484" r="4.5"/><circle cx="835" cy="385" r="4.5"/><circle cx="835" cy="528" r="4.5"/><circle cx="852" cy="408" r="4.5"/><circle cx="852" cy="551" r="4.5"/><circle cx="852" cy="893" r="4.5"/><circle cx="1011" cy="510" r="4.5"/><circle cx="1182" cy="431" r="4.5"/><circle cx="1182" cy="617" r="4.5"/><circle cx="872" cy="676" r="4.5"/><circle cx="903" cy="686" r="4.5"/><circle cx="1239" cy="714" r="4.5"/><circle cx="1398" cy="714" r="4.5"/><circle cx="1398" cy="805" r="4.5"/></g>
+
+    <!-- pipeline registers -->
+    <rect class="preg" x="247" y="289" width="38" height="459"/><text x="266" y="278" text-anchor="middle" font-size="19">IF/ID</text>
+    <text transform="translate(304,425) rotate(-90)" text-anchor="middle" font-size="13">Instruction</text>
+    <rect class="preg" x="752" y="290" width="38" height="458"/><text x="771" y="138" text-anchor="middle" font-size="19">ID/EX</text>
+    <rect class="preg" x="1111" y="290" width="38" height="458"/><text x="1130" y="188" text-anchor="middle" font-size="19">EX/MEM</text>
+    <rect class="preg" x="1349" y="290" width="38" height="458"/><text x="1322" y="240" font-size="19">MEM/WB</text>
+    <g id="ctlBoxes" font-size="14" text-anchor="middle">
+      <rect id="xW1" class="kbox" x="752" y="148" width="38" height="42"/><rect id="xM1" class="kbox" x="752" y="190" width="38" height="53"/><rect id="xE1" class="kbox" x="752" y="243" width="38" height="47"/>
+      <text id="xW1t" class="c" x="771" y="174">WB</text><text id="xM1t" class="c" x="771" y="222">M</text><text id="xE1t" class="c" x="771" y="272">EX</text>
+      <rect id="xW2" class="kbox" x="1111" y="199" width="38" height="46"/><rect id="xM2" class="kbox" x="1111" y="245" width="38" height="45"/>
+      <text id="xW2t" class="c" x="1130" y="227">WB</text><text id="xM2t" class="c" x="1130" y="273">M</text>
+      <rect id="xW3" class="kbox" x="1349" y="249" width="38" height="41"/><text id="xW3t" class="c" x="1368" y="275">WB</text>
+    </g>
+
+    <!-- components -->
+    <rect id="cPC" class="box" x="36" y="445" width="30" height="71"/><text x="51" y="487" text-anchor="middle" font-size="15" font-weight="600">PC</text>
+    <rect id="cIM" class="box" x="98" y="381" width="126" height="206"/><text x="161" y="478" text-anchor="middle" font-size="16" font-weight="600">Instruction</text><text x="161" y="500" text-anchor="middle" font-size="16" font-weight="600">memory</text>
+    <ellipse class="kbox" cx="491" cy="213" rx="35" ry="66"/><text class="c" x="491" y="218" text-anchor="middle" font-size="13" font-weight="600">Control</text>
+    <rect id="cSM" class="box" x="657" y="158" width="30" height="114" rx="15"/><text x="665" y="220" text-anchor="middle" font-size="12">0</text><text x="665" y="267" text-anchor="middle" font-size="12">1</text>
+    <rect id="cRF" class="box" x="526" y="315" width="129" height="206"/>
+    <rect id="regW" x="526" y="315" width="64" height="206" fill="var(--split)" opacity="0"/><rect id="regR" x="590" y="315" width="65" height="206" fill="var(--split)" opacity="0"/>
+    <text x="590" y="412" text-anchor="middle" font-size="17" font-weight="600">Registers</text>
+    <text id="tHalfW" class="he" x="558" y="448" text-anchor="middle" font-size="13" font-weight="700" direction="rtl"></text><text id="tHalfR" class="he" x="622" y="448" text-anchor="middle" font-size="13" font-weight="700" direction="rtl"></text>
+    <rect id="cHDU" class="kbox" x="356" y="9" width="150" height="78" rx="22"/><text class="c" x="431" y="32" text-anchor="middle" font-size="15" font-weight="600">Hazard</text><text class="c" x="431" y="53" text-anchor="middle" font-size="15" font-weight="600">detection</text><text class="c" x="431" y="74" text-anchor="middle" font-size="15" font-weight="600">unit</text>
+    <rect id="cMA" class="box" x="925" y="312" width="32" height="110" rx="16"/><rect id="cMB" class="box" x="925" y="456" width="32" height="110" rx="16"/>
+    <g font-size="12" text-anchor="middle"><text x="934" y="352">0</text><text x="934" y="389">2</text><text x="934" y="412">1</text><text x="934" y="496">0</text><text x="934" y="532">2</text><text x="934" y="555">1</text><text x="1445" y="435">1</text><text x="1445" y="496">0</text></g>
+    <line id="mxA" x1="940" x2="955" y1="348" y2="374" stroke-width="4" stroke-linecap="round"/><line id="mxB" x1="940" x2="955" y1="492" y2="510" stroke-width="4" stroke-linecap="round"/>
+    <text x="921" y="306" text-anchor="end" font-size="13" font-weight="600">ForwardA</text><text x="921" y="586" text-anchor="end" font-size="13" font-weight="600">ForwardB</text>
+    <path id="cALU" class="box" d="M1033 355L1092 402V500L1033 547V470L1045 451L1033 432z"/><text x="1070" y="457" text-anchor="middle" font-size="15" font-weight="600">ALU</text>
+    <rect id="cDM" class="box" x="1210" y="407" width="115" height="207"/><text x="1267" y="505" text-anchor="middle" font-size="16" font-weight="600">Data</text><text x="1267" y="527" text-anchor="middle" font-size="16" font-weight="600">memory</text>
+    <rect id="cWM" class="box" x="1437" y="404" width="30" height="114" rx="15"/>
+    <rect id="cRD" class="box" x="1046" y="664" width="30" height="78" rx="15"/><text x="1055" y="691" text-anchor="middle" font-size="12">0</text><text x="1055" y="727" text-anchor="middle" font-size="12">1</text>
+    <line id="mxR" x1="1061" x2="1074" y1="686" y2="714" stroke-width="4" stroke-linecap="round"/>
+    <rect id="cFU" class="kbox" x="954" y="754" width="146" height="79" rx="22"/><text class="c" x="1027" y="789" text-anchor="middle" font-size="16" font-weight="600">Forwarding</text><text class="c" x="1027" y="811" text-anchor="middle" font-size="16" font-weight="600">unit</text>
+
+    <!-- labels with live values -->
+    <g font-size="13" font-weight="600">
+      <text id="lI1" x="520" y="641" text-anchor="middle">IF/ID.Rs</text><text id="lI2" x="520" y="696" text-anchor="middle">IF/ID.Rt</text><text id="lI3" x="520" y="733" text-anchor="middle">IF/ID.Rd</text>
+      <text id="lRs1" x="797" y="641">Rs</text><text id="lRs2" x="797" y="668">Rt</text><text id="lRd" x="797" y="733">Rd</text>
+      <text id="lEMRd" x="1246" y="772">EX/MEM.Rd</text><text id="lMWRd" x="1246" y="797">MEM/WB.Rd</text>
+    </g>
+
+    <g id="ov"></g><g id="ends"></g><g id="toks"></g>
+
+    <!-- stage boxes -->
+    <g id="stageBoxes" font-size="19" font-weight="600" text-anchor="middle">
+      <rect x="24" y="912" width="219" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="133.5" y="937">IF</text>
+      <rect x="289" y="912" width="459" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="518.5" y="937">ID</text>
+      <rect x="794" y="912" width="313" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="950.5" y="937">EX</text>
+      <rect x="1155" y="912" width="188" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="1249" y="937">MEM</text>
+      <rect x="1347" y="912" width="188" height="98" rx="10" fill="var(--bg)" stroke="var(--line)"/><text x="1441" y="937">WB</text>
+    </g>
+    <g id="chips"></g>
+  </svg></div>
+  <div class="legend">
+    <span><i style="border-color:var(--fw1)"></i>העברה מ־<span class="en">EX/MEM</span> אל כניסה 2 של המרבב</span>
+    <span><i style="border-color:var(--fw2)"></i>העברה מ־<span class="en">MEM/WB</span> אל כניסה 1 של המרבב</span>
+    <span><i style="border-color:var(--split)"></i>כתיבה למקבץ האוגרים בחצי הראשון, קריאה בחצי השני</span>
+    <span><i style="border-color:var(--stall)"></i>השהיה והזרקת אפסים לבקרות</span>
+  </div>
+  <p class="note"><b>פישוט בתרשים:</b> המרבב <span class="en">ALUSrc</span> וההיסט (<span class="en">imm</span>) אינם מצוירים. ב־<span class="en">lw</span> וב־<span class="en">sw</span> הכניסה התחתונה של ה־<span class="en">ALU</span> מקבלת את ההיסט ולא את מוצא המרבב <span class="en">ForwardB</span>, כך שה־<span class="en">ALU</span> מחשב בסיס ועוד היסט. ב־<span class="en">sw</span> מוצא <span class="en">ForwardB</span> הוא הנתון שנכתב לזיכרון.</p>
+</section>
+
+<style>
+#pTime .scroll{overflow-x:auto}
+#time{border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.82rem}
+#time th,#time td{border:1px solid var(--line);padding:3px 6px;text-align:center;min-width:3.1em;white-space:nowrap}
+#time th{color:var(--muted);font-weight:600;background:var(--bg)}
+#time td.ins{text-align:left;font-weight:600;min-width:11.5em}
+#time td.cur,#time th.cur{outline:2px solid var(--accent);outline-offset:-2px}
+#time td.s{font-weight:700;color:var(--chipink)}
+#time td.hold{background:var(--stallbg);color:var(--ink);font-weight:700}
+#time th[data-c],#time td[data-c]{cursor:pointer}
+.noTime #pTime{display:none}
+.fs .stage{grid-template-rows:minmax(0,1fr) auto}
+.fs .dpPanel{grid-column:1;grid-row:1}
+.fs .side{grid-column:2;grid-row:1 / span 2}
+.fs #pTime{grid-column:1;grid-row:2;max-height:30vh;overflow:auto;padding:6px 10px}
+.fs #pTime h2{display:none}
+</style>
+<section class="panel" id="pTime"><h2>תרשים הצנרת: כל הפקודות לפי מחזורי שעון</h2><div class="scroll"><table id="time"></table></div>
+  <p class="note">תא כתום הוא מחזור שבו הפקודה מושהית ונשארת באותו שלב. לחיצה על מחזור בטבלה מקפיצה אליו.</p></section>
+
+<style>
+#checks{width:100%;border-collapse:collapse;direction:ltr;font-family:var(--mono);font-size:.8rem}
+#checks td{padding:5px 6px;border-top:1px solid var(--line);vertical-align:top;text-align:left}
+#checks tr:first-child td{border-top:0}
+#checks td:first-child{font-weight:600;color:var(--muted);width:2.4em}
+#checks td:last-child{white-space:nowrap;font-weight:600}
+#checks tr.y1 td:last-child{color:var(--fw1)} #checks tr.y2 td:last-child{color:var(--fw2)} #checks tr.y4 td:last-child{color:var(--stall)}
+#checks tr.y1{background:color-mix(in srgb,var(--fw1) 13%,transparent)}
+#checks tr.y2{background:color-mix(in srgb,var(--fw2) 16%,transparent)}
+#checks tr.y4{background:var(--stallbg)}
+#checks .no{color:var(--muted)} #checks .ok{font-weight:700}
+#checks tr.hd td{font-family:var(--disp);font-weight:700;color:var(--ink);font-size:.86rem;direction:rtl;text-align:right;background:var(--bg)}
+.list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;min-height:3em}
+.list li{border-inline-start:5px solid var(--line);padding:5px 10px;background:var(--bg);border-radius:6px;font-size:.95rem}
+.list li.k1{border-color:var(--fw1)} .list li.k2{border-color:var(--fw2)} .list li.k3{border-color:var(--split)} .list li.k4{border-color:var(--stall)}
+.note{color:var(--muted);font-size:.86rem;margin:8px 0 0}
+</style>
+<div class="side">
+  <div class="panel" id="pChecks"><h2>הבדיקות במחזור הזה</h2><table id="checks"></table></div>
+  <div class="panel" id="pStory"><h2 id="storyH">מה קורה במחזור</h2><ul id="story" class="list"></ul>
+    <p class="note">ערכי האוגרים והזיכרון הם ערכי דוגמה: בתחילת הריצה <span class="en">$n = 4·n</span>, ובזיכרון <span class="en">Mem[a] = 2·a</span>.</p></div>
+</div>
+</div>
+
+<style>
+.credit{margin:0;text-align:center;color:var(--muted);font-size:.88rem}
+.fs .credit{font-size:.78rem}
+</style>
+<footer><p class="credit">© רם בוסני 2027</p></footer>
+
+</main>
+<script>
+"use strict";
+// © רם בוסני 2027
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const I=(op,rd,rs1,rs2,imm,txt)=>({op,rd,rs1,rs2,imm,txt});
+const EX=[
+ {name:'פקודות צמודות',note:'הפקודה השנייה צריכה את $2 מיד אחרי שהראשונה חישבה אותו: העברה קדימה מ־EX/MEM, במחזור 4.',
+  prog:[I('sub',2,1,3,0,'sub $2, $1, $3'),I('and',12,2,5,0,'and $12, $2, $5'),I('or',13,6,7,0,'or $13, $6, $7')]},
+ {name:'הפרש של פקודה אחת',note:'בין הפקודה שכותבת את $2 ובין הפקודה שקוראת אותו יש פקודה אחת: העברה קדימה מ־MEM/WB, במחזור 5.',
+  prog:[I('sub',2,1,3,0,'sub $2, $1, $3'),I('add',7,8,9,0,'add $7, $8, $9'),I('or',13,6,2,0,'or $13, $6, $2')]},
+ {name:'חציית מקבץ האוגרים',note:'הפרש של שתי פקודות: הכתיבה (WB) והקריאה (ID) באותו מחזור, מחזור 5. אין צורך בהעברה קדימה.',
+  prog:[I('sub',2,1,3,0,'sub $2, $1, $3'),I('add',7,8,9,0,'add $7, $8, $9'),I('or',4,5,6,0,'or $4, $5, $6'),I('add',14,2,2,0,'add $14, $2, $2')]},
+ {name:'שתי הכניסות יחד',note:'הפקודה השלישית צריכה את $2 (מ־MEM/WB, דרך ForwardA) ואת $4 (מ־EX/MEM, דרך ForwardB) באותו מחזור, מחזור 5.',
+  prog:[I('sub',2,1,3,0,'sub $2, $1, $3'),I('and',4,5,6,0,'and $4, $5, $6'),I('or',8,2,4,0,'or $8, $2, $4')]},
+ {name:'סיכון כפול',note:'שתי הפקודות הקודמות כותבות את $1. במחזור 5 מתקיימים גם מקרה 1a וגם מקרה 2a, והערך העדכני (מ־EX/MEM) גובר.',
+  prog:[I('add',1,1,2,0,'add $1, $1, $2'),I('add',1,1,3,0,'add $1, $1, $3'),I('add',1,1,4,0,'add $1, $1, $4')]},
+ {name:'התוכנית המלאה',note:'התוכנית הקלאסית מספר הלימוד: כל המקרים ברצף. EX/MEM במחזור 4, MEM/WB במחזור 5, וחציית מקבץ האוגרים במחזור 5.',
+  prog:[I('sub',2,1,3,0,'sub $2, $1, $3'),I('and',12,2,5,0,'and $12, $2, $5'),I('or',13,6,2,0,'or $13, $6, $2'),I('add',14,2,2,0,'add $14, $2, $2'),I('sw',0,2,15,100,'sw $15, 100($2)')]},
+ {name:'load-use',note:'הפקודה שאחרי lw צריכה את הנתון שנטען. במחזור 3 יחידת איתור הסיכונים משהה את הצנרת ומזריקה אפסים; במחזור 5 הנתון מועבר מ־MEM/WB אל and, ובאותו מחזור or קוראת אותו בחציית מקבץ האוגרים.',
+  prog:[I('lw',2,1,0,20,'lw $2, 20($1)'),I('and',4,2,5,0,'and $4, $2, $5'),I('or',8,2,6,0,'or $8, $2, $6')]},
+ {name:'lw עם הפרש של פקודה',note:'בין lw ובין הפקודה שצריכה את הנתון יש פקודה אחת: אין השהיה, והנתון מועבר מ־MEM/WB במחזור 5.',
+  prog:[I('lw',9,4,0,100,'lw $9, 100($4)'),I('add',7,8,5,0,'add $7, $8, $5'),I('slt',1,6,9,0,'slt $1, $6, $9')]},
+ {name:'שתי השהיות ברצף',note:'שתי פקודות lw, וכל אחת מהן מזינה את הפקודה שאחריה: השהיה במחזור 3 והשהיה במחזור 5, ואחרי כל השהיה העברה מ־MEM/WB. בסוף העברה מ־EX/MEM לנתון של sw.',
+  prog:[I('lw',2,1,0,0,'lw $2, 0($1)'),I('lw',3,2,0,4,'lw $3, 4($2)'),I('add',4,3,2,0,'add $4, $3, $2'),I('sw',0,1,4,8,'sw $4, 8($1)')]},
+ {name:'שתי lw לאותו אוגר',note:'יחידת איתור הסיכונים הפשוטה משווה גם שדה שאינו משמש כמקור: ב־lw השדה Rt הוא אוגר היעד. מחזור 3: היחידה משווה את ID/EX.Rt ל־IF/ID.Rt ומשהה את הצנרת, אף שה־lw השנייה אינה קוראת את $2. מחזור 5: ForwardB = 01 בלי צורך, ובאותו מחזור השהיה אמיתית לפני add. מחזור 7: הנתון של lw השנייה מועבר מ־MEM/WB.',
+  prog:[I('lw',2,1,0,0,'lw $2, 0($1)'),I('lw',2,3,0,4,'lw $2, 4($3)'),I('add',4,2,5,0,'add $4, $2, $5')]},
+ {name:'כל הסיכונים יחד',note:'תוכנית אחת עם כל סוגי הסיכונים. מחזור 3: השהיה בגלל load-use. מחזור 5: שני אירועים יחד, הנתון של lw מועבר מ־MEM/WB אל add, ו־sub קוראת את $2 בחציית מקבץ האוגרים. מחזור 6: העברה מ־EX/MEM. מחזור 7: שתי העברות יחד, ForwardA מ־EX/MEM ו־ForwardB מ־MEM/WB. מחזור 8: שתי העברות אל sw, הבסיס מ־MEM/WB והנתון מ־EX/MEM.',
+  prog:[I('lw',2,1,0,8,'lw $2, 8($1)'),I('add',3,2,1,0,'add $3, $2, $1'),I('sub',4,3,2,0,'sub $4, $3, $2'),I('or',5,4,3,0,'or $5, $4, $3'),I('sw',0,4,5,4,'sw $5, 4($4)')]}
+];
+const S={p:0,t:.0001,playing:false,until:1};
+const usesRs2=q=>q.op!=='lw';
+const srcs=q=>usesRs2(q)?[['A',q.rs1],['B',q.rs2]]:[['A',q.rs1]];
+const writes=q=>q.op!=='sw'&&q.rd!==0;
+const mn=q=>q.txt.split(' ')[0];
+// MIPS fields: lw writes Rt, an R-type instruction writes Rd; sw reads Rs (base) and Rt (data)
+const isR=q=>q.op!=='lw'&&q.op!=='sw';
+const fRt=q=>q.op==='lw'?q.rd:q.rs2;
+const fRd=q=>isR(q)?q.rd:null;
+const regDst=q=>isR(q)?'1':q.op==='lw'?'0':'X';
+
+function simulate(prog){
+  const n=prog.length,ifS=[],idS=[],idE=[],ex=[],mem=[],wb=[],val=[];
+  const reg=Array.from({length:32},(_,k)=>4*k);
+  for(let i=0;i<n;i++){
+    const ins=prog[i];
+    ifS[i]=i?idS[i-1]:1; idS[i]=i?idE[i-1]+1:2;
+    let c=idS[i];
+    // load-use: the previous instruction is lw, is in EX, and writes a register this one reads
+    if(i&&prog[i-1].op==='lw'&&ex[i-1]===c&&prog[i-1].rd!==0&&(ins.rs1===prog[i-1].rd||fRt(ins)===prog[i-1].rd))c++;
+    idE[i]=c;ex[i]=c+1;mem[i]=c+2;wb[i]=c+3;
+    const a=reg[ins.rs1],b=reg[ins.rs2];
+    const r=ins.op==='add'?a+b:ins.op==='sub'?a-b:ins.op==='and'?a&b:ins.op==='or'?a|b:ins.op==='slt'?+(a<b):ins.op==='lw'?2*(a+ins.imm):a+ins.imm;
+    val[i]=r; if(writes(ins))reg[ins.rd]=r;
+  }
+  const stall=new Set();
+  for(let i=0;i<n;i++)for(let c=idS[i];c<idE[i];c++)stall.add(c);
+  return{n,ifS,idS,idE,ex,mem,wb,val,total:wb[n-1],stall};
+}
+let R,P;
+const STG=['IF','ID','EX','MEM','WB'],CX=[133.5,518.5,950.5,1249,1441];
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const en=s=>`<span class="en">${esc(s)}</span>`;
+const isB=v=>typeof v==='string',real=v=>v!==null&&!isB(v);
+const col=v=>isB(v)?'var(--stall)':`var(--i${v%6})`;
+const occ=c=>{const o={IF:null,ID:null,EX:null,MEM:null,WB:null};
+  for(let i=0;i<R.n;i++){if(c>=R.ifS[i]&&c<R.idS[i])o.IF=i;if(c>=R.idS[i]&&c<=R.idE[i])o.ID=i;if(c===R.ex[i])o.EX=i;if(c===R.mem[i])o.MEM=i;if(c===R.wb[i])o.WB=i;}
+  if(o.EX===null&&R.stall.has(c-1))o.EX='b'+(c-1);if(o.MEM===null&&R.stall.has(c-2))o.MEM='b'+(c-2);if(o.WB===null&&R.stall.has(c-3))o.WB='b'+(c-3);return o};
+
+// overlay paths: [path, colour, rest position of the value label]
+const OV={
+  EMA:['M1182 431V617H835V385H921','--fw1',[1266,652]], EMB:['M1182 431V617H835V528H921','--fw1',[1266,652]],
+  MWA:['M1467 460H1487V893H852V408H921','--fw2',[1170,885]], MWB:['M1467 460H1487V893H852V551H921','--fw2',[1170,885]],
+  WBD:['M1467 460H1487V893H382V507H522','--split',[640,885]],
+  hPC:['M356 36H53V441','--stall'], hIF:['M356 58H256V285','--stall'], hSel:['M506 75H672V154','--stall'],
+  hZ:['M620 262H655','--stall'], hW:['M687 163H748','--stall'], hM:['M687 213H748','--stall'], hE:['M687 267H748','--stall'],
+  hMR:['M838 213V54H510','--stall'], hRd:['M872 676V765H422V91','--stall'], hRs:['M316 484V67H352','--stall']
+};
+const LEN={};
+(function(){const g=$('ov');for(const k in OV){const p=document.createElementNS(NS,'path');p.id='o'+k;p.setAttribute('class','ov');p.setAttribute('d',OV[k][0]);p.style.stroke=`var(${OV[k][1]})`;p.style.display='none';g.appendChild(p)}})();
+const HZ=['hPC','hIF','hSel','hZ','hW','hM','hE','hMR','hRd','hRs'];
+
+const chipEls=new Map();
+function chips(o){
+  const g=$('chips'),seen=new Set();
+  STG.forEach((nm,k)=>{const v=o[nm];if(v===null)return;const key=String(v);seen.add(key);
+    let el=chipEls.get(key);
+    if(!el){el=document.createElementNS(NS,'g');el.setAttribute('class','chip');const b=isB(v);
+      // one line, tight operand spacing, as large as the 180px chip allows
+      const lab=b?'bubble':P[v].txt.replace(/,\s+/g,','),fs=23,fit=0.6*fs*lab.length>176?' textLength="176" lengthAdjust="spacingAndGlyphs"':'';
+      el.innerHTML=`<rect x="-92" y="946" width="184" height="56" rx="10" fill="${b?'var(--stallbg)':col(v)}" ${b?'stroke="var(--stall)" stroke-width="2" stroke-dasharray="5 4"':''}/><text y="983" text-anchor="middle" font-size="${fs}"${fit} font-weight="700" style="fill:${b?'var(--ink)':'var(--chipink)'}">${esc(lab)}</text>`;
+      el.style.transform=`translate(${b?CX[1]:-150}px,0)`;el.style.opacity=b?0:1;g.appendChild(el);el.getBoundingClientRect();chipEls.set(key,el);}
+    el.style.transform=`translate(${CX[k]}px,0)`;el.style.opacity=1;});
+  for(const[key,el]of chipEls)if(!seen.has(key)){el.style.transform='translate(1680px,0)';el.style.opacity=0;const e=el;setTimeout(()=>{if(chipEls.get(key)===e&&e.style.opacity==='0'){e.remove();chipEls.delete(key)}},700);}
+}
+const tint=(id,v)=>{$(id).style.fill=v===null?'':isB(v)?'var(--stallbg)':`color-mix(in srgb, ${col(v)} 24%, var(--panel))`};
+const ctlBox=(ids,v)=>ids.forEach(id=>{const b=isB(v);$(id).style.fill=v===null?'':b?'var(--stall)':`color-mix(in srgb, ${col(v)} 30%, var(--panel))`;$(id).style.stroke=b?'var(--stall)':'';
+  const t=$(id+'t');if(!t.dataset.o)t.dataset.o=t.textContent;t.textContent=b?'0':t.dataset.o;t.style.fill=b?'var(--chipink)':''});
+const X=r=>'$'+r;
+let cur=null,lastC=-1,lastP=-1;
+function setupPulse(c){
+  const o=occ(c);cur={c,o,arcs:[],wr:null,stalled:R.stall.has(c)};
+  chips(o);
+  tint('cPC',o.IF);tint('cIM',o.IF);tint('cRF',o.ID);tint('cALU',o.EX);tint('cMA',o.EX);tint('cMB',o.EX);tint('cRD',o.EX);tint('cDM',o.MEM);tint('cWM',o.WB);
+  ctlBox(['xW1','xM1','xE1'],o.EX);ctlBox(['xW2','xM2'],o.MEM);ctlBox(['xW3'],o.WB);
+  const e=real(o.EX)?P[o.EX]:null,m=real(o.MEM)?P[o.MEM]:null,w=real(o.WB)?P[o.WB]:null,d=real(o.ID)?P[o.ID]:null;
+  // a bubble in EX is the ghost of the stalled instruction: its controls are 0, but its Rs/Rt fields are still in ID/EX,
+  // so the forwarding unit goes on comparing them (idle forwarding, as in the lecture deck)
+  const g=isB(o.EX)&&d?d:null,f=e||g;
+  const rs1=f?f.rs1:null,rs2=f?fRt(f):null; // the forwarding unit compares the Rt field of every instruction, lw included
+  const emRW=m&&writes(m)?1:0,mwRW=w&&writes(w)?1:0,emRd=m?m.rd:null,mwRd=w?w.rd:null;
+  const c1=!!(emRW&&rs1!==null&&emRd===rs1),c2=!!(emRW&&rs2!==null&&emRd===rs2);
+  const e3=!!(mwRW&&rs1!==null&&mwRd===rs1),e4=!!(mwRW&&rs2!==null&&mwRd===rs2),c3=e3&&!c1,c4=e4&&!c2;
+  const fa=c1?'10':c3?'01':'00',fb=c2?'10':c4?'01':'00';cur.fa=fa;cur.fb=fb;cur.hasEx=!!e;cur.useB=!!e&&rs2!==null;
+  // labels with live values
+  const L=(id,base,v)=>$(id).textContent=v===null||v===undefined?base:`${base} = ${v}`;
+  L('lRs1','Rs',f?X(rs1):null);L('lRs2','Rt',f?X(rs2):null);L('lRd','Rd',e&&isR(e)?X(e.rd):null);
+  $('tRD').textContent=e?'RegDst = '+regDst(e):'RegDst';
+  L('lEMRd','EX/MEM.Rd',m&&writes(m)?X(m.rd):null);L('lMWRd','MEM/WB.Rd',w&&writes(w)?X(w.rd):null);
+  L('lI1','IF/ID.Rs',d?X(d.rs1):null);L('lI2','IF/ID.Rt',d?X(fRt(d)):null);L('lI3','IF/ID.Rd',d&&isR(d)?X(d.rd):null);
+  L('tEMRW','EX/MEM.RegWrite',o.MEM===null?null:emRW);L('tMWRW','MEM/WB.RegWrite',o.WB===null?null:mwRW);
+  const memRead=e&&e.op==='lw'?1:0;L('tMR','ID/EX.MemRead',o.EX===null?null:memRead);
+  $('tFA').textContent=f?'ForwardA = '+fa:'ForwardA';$('tFB').textContent=f?'ForwardB = '+fb:'ForwardB';
+  // checks table
+  const ok=(a,b,eq)=>`<span class="${eq?'ok':'no'}">${a} ${eq?'=':'≠'} ${b}</span>`;
+  const row=(n,cls,cond,res)=>`<tr class="${cls}"><td>${n}</td><td>${cond}</td><td>${res}</td></tr>`;
+  const v=(x)=>x===null?'—':X(x);
+  let h=`<tr class="hd"><td colspan="3">יחידת ההעברה קדימה (${e?esc(e.txt)+' בשלב EX':g?'בועה בשלב EX':'אין פקודה בשלב EX'})</td></tr>`;
+  const un=g?' · unused':'',cl=k=>g?'':k;
+  h+=row('1a',c1?cl('y1'):'',`EX/MEM.RegWrite = ${emRW} · EX/MEM.Rd ≠ $0 · ${ok('EX/MEM.Rd ('+v(emRW?emRd:null)+')','ID/EX.Rs ('+v(rs1)+')',c1)}${c1?un:''}`,c1?'ForwardA = 10':'—');
+  h+=row('1b',c2?cl('y1'):'',`EX/MEM.RegWrite = ${emRW} · EX/MEM.Rd ≠ $0 · ${ok('EX/MEM.Rd ('+v(emRW?emRd:null)+')','ID/EX.Rt ('+v(rs2)+')',c2)}${c2?un:''}`,c2?'ForwardB = 10':'—');
+  h+=row('2a',c3?cl('y2'):'',`MEM/WB.RegWrite = ${mwRW} · MEM/WB.Rd ≠ $0 · ${ok('MEM/WB.Rd ('+v(mwRW?mwRd:null)+')','ID/EX.Rs ('+v(rs1)+')',e3)}${e3&&c1?' · 1a wins':''}${c3?un:''}`,c3?'ForwardA = 01':'—');
+  h+=row('2b',c4?cl('y2'):'',`MEM/WB.RegWrite = ${mwRW} · MEM/WB.Rd ≠ $0 · ${ok('MEM/WB.Rd ('+v(mwRW?mwRd:null)+')','ID/EX.Rt ('+v(rs2)+')',e4)}${e4&&c2?' · 1b wins':''}${c4?un:''}`,c4?'ForwardB = 01':'—');
+  const h1=!!(memRead&&d&&e.rd===d.rs1),h2=!!(memRead&&d&&e.rd===fRt(d));
+  h+=`<tr class="hd"><td colspan="3">המרבב RegDst (אוגר היעד של הפקודה בשלב EX)</td></tr>`;
+  h+=row('RD','',e?(isR(e)?`R-type: RegDst = 1 · Rd (${X(e.rd)})`:e.op==='lw'?`lw: RegDst = 0 · Rt (${X(e.rd)})`:`sw: RegWrite = 0 · RegDst = X`):'—',e&&writes(e)?'EX/MEM.Rd ← '+X(e.rd):'—');
+  h+=`<tr class="hd"><td colspan="3">יחידת איתור הסיכונים (${d?esc(d.txt)+' בשלב ID':'אין פקודה בשלב ID'})</td></tr>`;
+  h+=row('H',cur.stalled?'y4':'',`ID/EX.MemRead = ${memRead} · ${ok('ID/EX.Rt ('+v(e&&memRead?e.rd:null)+')','IF/ID.Rs ('+v(d?d.rs1:null)+')',h1)} or ${ok('ID/EX.Rt','IF/ID.Rt ('+v(d?fRt(d):null)+')',h2)}`,cur.stalled?'stall':'—');
+  $('checks').innerHTML=h;
+  // forwarding arcs and story
+  const st=[];
+  const add=(port,from)=>{const src=from==='EM'?o.MEM:o.WB,r=port==='A'?rs1:rs2,val=R.val[src],k=from+port;
+    cur.arcs.push({k,lab:`${X(r)} = ${val}`,from});
+    const feeds=port==='B'&&e.op==='lw'?`אבל ${en('lw')} אינה משתמשת בערך הזה: השדה ${en('Rt')} הוא אוגר היעד שלה, וה־${en('ALU')} מקבל את ה־${en('imm')}. ההעברה מיותרת ואינה מזיקה`:port==='B'&&e.op==='sw'?`שמוצאו הוא הנתון ש־${en('sw')} תכתוב לזיכרון (${en('Write data')})`:`שמזין את הכניסה ה${port==='A'?'עליונה':'תחתונה'} של ה־${en('ALU')}`;
+    const inp=from==='EM'?2:1,muxY={EMA:385,EMB:528,MWA:408,MWB:551}[k];cur.arcs[cur.arcs.length-1].dst=[923,muxY];
+    st.push([from==='EM'?'k1':'k2',from==='EM'
+      ?`מקרה ${en(port==='A'?'1a':'1b')} מתקיים, ולכן ${en('Forward'+port+' = 10')}. <b>מקור:</b> ${en('ALU result')} ביציאת ${en('EX/MEM')}, הערך ${en(`${X(r)} = ${val}`)} שחישבה ${en(mn(P[src]))}. <b>יעד:</b> כניסה 2 של המרבב ${en('Forward'+port)}, ${feeds}.`
+      :`מקרה ${en(port==='A'?'2a':'2b')} מתקיים, ולכן ${en('Forward'+port+' = 01')}. <b>מקור:</b> יציאת המרבב של שלב ${en('WB')}, הערך ${en(`${X(r)} = ${val}`)} של ${en(mn(P[src]))}${P[src].op==='lw'?' שנקרא מהזיכרון':''}. <b>יעד:</b> כניסה 1 של המרבב ${en('Forward'+port)}, ${feeds}.`]);};
+  if(e){if(c1)add('A','EM');else if(c3)add('A','MW');
+  if(c2)add('B','EM');else if(c4)add('B','MW');}
+  if(e&&(e3&&c1||e4&&c2))st.push(['',`גם ${en('MEM/WB.Rd')} שווה לאוגר המקור, אבל הערך ב־${en('EX/MEM')} עדכני יותר ולכן הוא שנבחר.`]);
+  if(mwRW){cur.wr={lab:`${X(w.rd)} = ${R.val[o.WB]}`};
+    const rd=d&&R.idE[o.ID]===c&&(d.rs1===w.rd||usesRs2(d)&&d.rs2===w.rd);cur.splitRead=!!rd;
+    if(rd)st.push(['k3',`חציית מקבץ האוגרים: בחצי הראשון של המחזור ${en(mn(w))} כותבת את ${en(cur.wr.lab)}, ובחצי השני ${en(mn(d))} כבר קוראת את הערך החדש. לא נדרשת העברה קדימה.`]);
+    else st.push(['k3',`${en(mn(w))} כותבת את ${en(cur.wr.lab)} למקבץ האוגרים בחצי הראשון של המחזור.`]);}
+  if(cur.stalled&&d.op==='lw'&&e.rd!==d.rs1)st.push(['k4',`השהיה מיותרת: ${en('lw')} בשלב ${en('EX')} (${en('MemRead = 1')}), ו־${en('ID/EX.Rt')} שלה, ${en(X(e.rd))}, שווה ל־${en('IF/ID.Rt')} של ${en('lw')} שבשלב ${en('ID')}. ב־${en('lw')} השדה ${en('Rt')} הוא אוגר היעד ולא אוגר מקור, אבל היחידה משווה את השדות בלי לדעת זאת. היחידה מורידה את ${en('PCWrite')} ואת ${en('IF/IDWrite')} ל־0, ואפסים נכנסים לשדות ${en('WB')}, ${en('M')}, ${en('EX')} של ${en('ID/EX')}.`]);
+  else if(cur.stalled)st.push(['k4',`סיכון ${en('load-use')}: ${en('lw')} בשלב ${en('EX')} (${en('MemRead = 1')}), והאוגר שהיא כותבת, ${en(X(e.rd))} (${en('ID/EX.Rt')}), הוא אוגר מקור של ${en(mn(d))} שבשלב ${en('ID')}. הנתון ייקרא מהזיכרון רק בסוף ${en('MEM')}. היחידה מורידה את ${en('PCWrite')} ואת ${en('IF/IDWrite')} ל־0, והמרבב בוחר בכניסה 1: אפסים נכנסים לשדות ${en('WB')}, ${en('M')}, ${en('EX')} של ${en('ID/EX')}.`]);
+  else if(isB(o.EX))st.push(['k4',`בשלב ${en('EX')} נמצאת בועה: כל הבקרות שלה ב־${en('ID/EX')} הן 0. הפקודה שהושהתה מפוענחת שוב בשלב ${en('ID')}.`]);
+  if(g&&(fa!=='00'||fb!=='00')){const cs=[fa!=='00'&&en('Forward'+'A = '+fa)+' (מקרה '+en(fa==='10'?'1a':'2a')+')',fb!=='00'&&en('ForwardB = '+fb)+' (מקרה '+en(fb==='10'?'1b':'2b')+')'].filter(Boolean).join(' ו־');
+    st.push(['',`העברת סרק: ${cs}. השדות ${en('Rs')} ו־${en('Rt')} של הפקודה שהושהתה נשארו ב־${en('ID/EX')}, ויחידת ההעברה קדימה ממשיכה להשוות אותם. איש אינו משתמש בתוצאה של הבועה, ולכן אין לכך השפעה.`])}
+  else if(isB(o.MEM)||isB(o.WB))st.push(['k4',`הבועה ממשיכה להתקדם. היא אינה כותבת לאוגר (${en('RegWrite = 0')}) ואינה ניגשת לזיכרון.`]);
+  if(e&&fa==='00'&&fb==='00'&&!cur.stalled)st.push(['',`${en(mn(e))} בשלב ${en('EX')}: אף אחד מהמקרים 1a, 1b, 2a, 2b לא מתקיים, ${en('ForwardA = ForwardB = 00')}, ${e.op==='lw'||e.op==='sw'?`וה־${en('ALU')} מחשב את כתובת הזיכרון: הבסיס שנקרא ממקבץ האוגרים ועוד ההיסט (${en('imm')})${e.op==='sw'?`. הנתון ש־${en('sw')} תכתוב נקרא גם הוא ממקבץ האוגרים`:''}`:`וה־${en('ALU')} מקבל את הערכים שנקראו ממקבץ האוגרים (כניסה 0)`}.`]);
+  if(!st.length)st.push(['','במחזור הזה אין תלות פעילה.']);
+  $('storyH').textContent=`מה קורה במחזור ${c}`;
+  $('story').innerHTML=st.map(([k,x])=>`<li class="${k}">${x}</li>`).join('');
+  document.querySelectorAll('#time .cur').forEach(el=>el.classList.remove('cur'));document.querySelectorAll(`#time [data-c="${c}"]`).forEach(el=>el.classList.add('cur'));
+  $('cycLabel').textContent=`מחזור ${c} מתוך ${R.total}`;$('tClock').textContent='Clock cycle '+c;
+  const fc=a=>`var(${a.from==='EM'?'--fw1':'--fw2'})`;
+  $('ends').innerHTML=cur.arcs.map(a=>{const s=a.from==='EM'?[1182,431]:[1477,460];
+    return `<circle cx="${s[0]}" cy="${s[1]}" r="10" fill="var(--panel)" stroke="${fc(a)}" stroke-width="5"/><circle cx="${a.dst[0]}" cy="${a.dst[1]}" r="8" fill="${fc(a)}"/>`}).join('');
+  const tok=(id,c,lab)=>`<g class="tok" id="${id}"><circle r="9" fill="${c}" stroke="var(--panel)" stroke-width="2"/><text y="-14" text-anchor="middle" font-size="15">${esc(lab)}</text></g>`;
+  const seen=new Set();
+  $('toks').innerHTML=cur.arcs.map(a=>{const dup=seen.has(a.from);seen.add(a.from);a.hideLab=dup;return tok('tk'+a.k,fc(a),a.lab)}).join('')+(cur.wr?tok('tkW','var(--split)',cur.wr.lab):'')
+    +(cur.stalled?['hW','hM','hE'].map((k,i)=>`<g class="tok" id="z${i}"><text x="718" y="${[156,206,260][i]}" text-anchor="middle" font-size="16" style="fill:var(--stall)">0</text></g>`).join(''):'');
+  // mux inner selection
+  $('mxR').style.display=e&&e.op!=='sw'?'':'none';if(e){$('mxR').setAttribute('y1',isR(e)?722:686);$('mxR').style.stroke=col(o.EX)}
+  const mx=(id,sel,ys,out,use)=>{const l=$(id);l.style.display=cur.hasEx&&use?'':'none';l.setAttribute('y1',ys[sel]);l.setAttribute('y2',out);l.style.stroke=sel==='00'?col(o.EX):sel==='10'?'var(--fw1)':'var(--fw2)'};
+  mx('mxA',fa,{'00':348,'10':385,'01':408},374,true);mx('mxB',fb,{'00':492,'10':528,'01':551},510,cur.useB);
+  const hot=(id,on,c)=>{const el=$(id);el.classList.toggle('hot',!!on);el.style.stroke=on?c:''};
+  cur.hot=()=>{};cur.hotList=[['bRs1',!!e,'var(--accent)'],['bRs2',!!e&&rs2!==null,'var(--accent)'],
+    ['bEMRd',e&&(c1||c2),'var(--fw1)'],['bEMRW',e&&(c1||c2),'var(--fw1)'],['bMWRd',e&&(c3||c4),'var(--fw2)'],['bMWRW',e&&(c3||c4),'var(--fw2)'],
+    ['bFA',e&&fa!=='00',fa==='10'?'var(--fw1)':'var(--fw2)'],['bFB',e&&fb!=='00',fb==='10'?'var(--fw1)':'var(--fw2)']];
+  cur.setHot=on=>cur.hotList.forEach(([id,v,c])=>hot(id,on&&v,c));
+  $('cFU').style.strokeWidth=cur.arcs.length?5:'';$('cHDU').style.stroke=cur.stalled?'var(--stall)':'';$('cHDU').style.strokeWidth=cur.stalled?5:'';
+  $('cSM').style.stroke=cur.stalled?'var(--stall)':'';$('cSM').style.strokeWidth=cur.stalled?4:'';
+}
+const clamp=x=>Math.max(0,Math.min(1,x));
+const len=k=>LEN[k]||(LEN[k]=$('o'+k).getTotalLength());
+function draw(k,on,p){const el=$('o'+k);if(!on){el.style.display='none';return}el.style.display='';const L=len(k);el.style.strokeDasharray=L;el.style.strokeDashoffset=L*(1-p)}
+function frame(){
+  const t=Math.max(.0001,Math.min(S.t,R.total)),c=Math.ceil(t),f=t-(c-1);
+  if(c!==lastC||lastP!==S.p){lastC=c;lastP=S.p;setupPulse(c)}
+  // inside one pulse: 0-.15 instructions move, .15-.45 write + checks, .45-.95 forwarding and read
+  const first=f<.5,kArc=clamp((f-.42)/.5),active=new Set(cur.arcs.map(a=>a.k));
+  $('ph1').setAttribute('opacity',first?.75:.15);$('ph2').setAttribute('opacity',first?.15:.75);
+  cur.setHot(f>.18);
+  for(const k of['EMA','EMB','MWA','MWB'])draw(k,active.has(k),kArc);
+  for(const a of cur.arcs){const el=$('o'+a.k),tk=$('tk'+a.k),done=kArc>=1,p=done?{x:OV[a.k][2][0],y:OV[a.k][2][1]+14}:el.getPointAtLength(len(a.k)*kArc);
+    tk.setAttribute('transform',`translate(${p.x},${p.y})`);tk.style.display=kArc>0&&!(done&&a.hideLab)?'':'none';tk.firstChild.style.display=done?'none':'';}
+  const kW=clamp((f-.1)/.38),wrOn=!!cur.wr&&first,rdOn=cur.o.ID!==null&&!first;
+  draw('WBD',!!cur.wr&&(first||cur.splitRead),kW);
+  $('regW').setAttribute('opacity',wrOn?.5:0);$('regR').setAttribute('opacity',rdOn?.35:0);
+  $('tHalfW').textContent=wrOn?'כתיבה':'';$('tHalfR').textContent=rdOn?'קריאה':'';
+  const tw=$('tkW');if(tw){const done=kW>=1,p=done?{x:OV.WBD[2][0],y:OV.WBD[2][1]+14}:$('oWBD').getPointAtLength(len('WBD')*kW);
+    tw.setAttribute('transform',`translate(${p.x},${p.y})`);tw.style.display=kW>0&&(first||cur.splitRead)?'':'none';tw.firstChild.style.display=done?'none':'';}
+  const kH=clamp((f-.2)/.45);for(const k of HZ)draw(k,cur.stalled,k==='hW'||k==='hM'||k==='hE'?clamp((f-.6)/.3):kH);
+  for(let i=0;i<3;i++){const z=$('z'+i);if(z)z.style.display=f>.9?'':'none'}
+}
+function load(keepT){
+  P=EX[S.p].prog;R=simulate(P);
+  for(const[,el]of chipEls)el.remove();chipEls.clear();
+  if(!keepT){S.t=.0001;S.until=1}S.t=Math.min(S.t,R.total);S.until=Math.min(S.until,R.total);
+  $('progs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===S.p));
+  $('exNote').innerHTML=EX[S.p].note.replace(/\$\d+|\d[ab]\b|[A-Za-z][A-Za-z0-9/\-]*(?:\.[A-Za-z][A-Za-z0-9]*)*(?: = \d+)?/g,m=>en(m));
+  buildTime();lastC=-1;frame();
+}
+function buildTime(){
+  const stg=(i,c)=>c>=R.ifS[i]&&c<R.idS[i]?'IF':c>=R.idS[i]&&c<=R.idE[i]?'ID':c===R.ex[i]?'EX':c===R.mem[i]?'MEM':c===R.wb[i]?'WB':'';
+  let h='<tr><th></th>';for(let c=1;c<=R.total;c++)h+=`<th data-c="${c}">${c}</th>`;h+='</tr>';
+  for(let i=0;i<R.n;i++){h+=`<tr><td class="ins">${esc(P[i].txt)}</td>`;
+    for(let c=1;c<=R.total;c++){const s=stg(i,c);h+=!s?`<td data-c="${c}"></td>`:c>1&&stg(i,c-1)===s?`<td class="hold" data-c="${c}">${s}</td>`:`<td class="s" data-c="${c}" style="background:${col(i)}">${s}</td>`}
+    h+='</tr>'}
+  $('time').innerHTML=h;
+}
+$('progs').insertAdjacentHTML('beforeend',EX.map((x,i)=>`<button type="button" data-p="${i}" aria-pressed="false">${i+1}. ${x.name.replace(/[A-Za-z\-]+/g,m=>en(m))}</button>`).join(''));
+let last=0;const DUR=4;
+function tick(ts){
+  const dt=Math.min(.1,(ts-last)/1000);last=ts;
+  if(S.t<S.until){S.t=Math.min(S.until,S.t+dt*+$('speed').value/DUR);
+    if(S.t>=S.until&&S.playing){if(S.until<R.total)S.until++;else setPlay(false)}
+    frame();}
+  requestAnimationFrame(tick);
+}
+function setPlay(v){S.playing=v;$('bPlay').textContent=v?'עצור':'הרצה רצופה'}
+const curC=()=>Math.max(1,Math.ceil(S.t));
+$('bNext').onclick=()=>{setPlay(false);const c=curC();if(S.t<c&&S.t>.001)S.t=c;if(S.t<=.001){S.until=1}else if(c<R.total)S.until=c+1;frame()};
+$('bPrev').onclick=()=>{setPlay(false);const c=Math.max(1,curC()-1);S.t=S.until=c;frame()};
+$('bAgain').onclick=()=>{setPlay(false);const c=curC();S.t=c-1+.0001;S.until=c;frame()};
+$('bPlay').onclick=()=>{if(S.playing){setPlay(false);S.until=curC();return}if(S.t>=R.total){S.t=.0001;S.until=1}else S.until=Math.max(curC(),Math.min(R.total,Math.floor(S.t)+1));setPlay(true)};
+$('bReset').onclick=()=>{setPlay(false);S.t=.0001;S.until=1;frame()};
+$('progs').onclick=e=>{const b=e.target.closest('button');if(b){S.p=+b.dataset.p;setPlay(false);load();S.until=1}};
+const root=document.documentElement;
+function setFs(v){if(v!==root.classList.contains('fs'))setOpt('noTime','bTime','תרשים צנרת',v);root.classList.toggle('fs',v);$('bFull').textContent=v?'יציאה ממסך מלא':'מסך מלא'}
+$('bFull').onclick=()=>{
+  if(root.classList.contains('fs')){setFs(false);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});return}
+  setFs(true);if(root.requestFullscreen)root.requestFullscreen().catch(()=>{});
+};
+function setOpt(cls,btn,word,hide){root.classList.toggle(cls,hide);$(btn).textContent=(hide?'הצג ':'הסתר ')+word;$(btn).setAttribute('aria-pressed',!hide)}
+$('bChecks').onclick=()=>setOpt('noChecks','bChecks','בדיקות',!root.classList.contains('noChecks'));
+$('bStory').onclick=()=>setOpt('noStory','bStory','הסבר',!root.classList.contains('noStory'));
+$('bTime').onclick=()=>setOpt('noTime','bTime','תרשים צנרת',!root.classList.contains('noTime'));
+$('time').onclick=e=>{const el=e.target.closest('[data-c]');if(el){setPlay(false);S.t=S.until=+el.dataset.c;frame()}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFs(false)});
+addEventListener('keydown',e=>{if(e.target.matches('input,button'))return;if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();$('bNext').click()}if(e.key==='ArrowLeft')$('bPrev').click()});
+function start(d){if(d&&d.nc)setOpt('noChecks','bChecks','בדיקות',true);if(d&&d.ns)setOpt('noStory','bStory','הסבר',true);if(d&&'p' in d&&EX[d.p]){S.p=d.p;S.t=S.until=Math.max(1,Math.ceil(d.t||1))}load(true);requestAnimationFrame(tick)}
+const hotApi=window.claude&&window.claude.hot;
+if(hotApi&&hotApi.snapshot)hotApi.snapshot(()=>({p:S.p,t:S.t,nc:root.classList.contains('noChecks'),ns:root.classList.contains('noStory')}));
+if(hotApi&&hotApi.ready)hotApi.ready(start);else start(hotApi&&hotApi.data||{});
+</script>
+</body>
+</html>
