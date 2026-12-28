@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ד"ר רם בוסני | ארכיטקטורת מחשבים והנדסת תוכנה</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Heebo', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem 4rem;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 2.5rem 2rem;
+      border-radius: 16px;
+      margin-bottom: 2rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15);
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+    }
+
+    .profile-pic {
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid rgba(255, 255, 255, 0.35);
+      background-color: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .header-content {
+      flex: 1;
+    }
+
+    header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      margin-bottom: 0.35rem;
+    }
+
+    header .subtitle {
+      font-size: 1.1rem;
+      color: #cbd5e1;
+      font-weight: 400;
+    }
+
+    .affiliations {
+      margin-top: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 0.28rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      color: #f1f5f9;
+    }
+
+    .contact-buttons {
+      margin-top: 1.3rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1.05rem;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-email {
+      background-color: #ffffff;
+      color: #0f172a;
+    }
+
+    .btn-email:hover {
+      background-color: #e2e8f0;
+    }
+
+    .btn-linkedin {
+      background-color: #0a66c2;
+      color: #ffffff;
+    }
+
+    .btn-linkedin:hover {
+      background-color: #0958a8;
+    }
+
+    .btn svg {
+      width: 18px;
+      height: 18px;
+      fill: currentColor;
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.8rem 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      color: var(--accent);
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid var(--accent-soft);
+    }
+
+    p {
+      color: var(--muted);
+      margin-bottom: 0.8rem;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 0.5rem;
+    }
+
+    .tag {
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 0.4rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+
+    .resources-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
+      margin-top: 0.5rem;
+    }
+
+    .resource-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem 1.2rem;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .resource-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.08);
+    }
+
+    .resource-card h3 {
+      font-size: 1.05rem;
+      color: var(--text);
+      margin-bottom: 0.3rem;
+    }
+
+    .resource-card span {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 2rem;
+    }
+
+    @media (max-width: 650px) {
+      header {
+        flex-direction: column;
+        text-align: center;
+        padding: 2rem 1.4rem;
+        gap: 1.2rem;
+      }
+      .affiliations,
+      .contact-buttons {
+        justify-content: center;
+      }
+      header h1 {
+        font-size: 1.75rem;
+      }
+      section {
+        padding: 1.4rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <!-- העלה את תמונת הפרופיל שלך לאותה תיקייה ב-GitHub בשם profile.jpg -->
+      <img src="profile.jpg" alt="תמונת פרופיל של ד&quot;ר רם בוסני" class="profile-pic">
+
+      <div class="header-content">
+        <h1>ד"ר רם בוסני</h1>
+        <div class="subtitle">מרצה בכיר ורכז הוראה — ארכיטקטורת מחשבים, הנדסת תוכנה והנדסת חשמל</div>
+
+        <div class="affiliations">
+          <span class="badge">מכללת אפקה להנדסה</span>
+          <span class="badge">האוניברסיטה הפתוחה</span>
+          <span class="badge">PhD בפיזיקה (ננוטכנולוגיה)</span>
+        </div>
+
+        <div class="contact-buttons">
+          <!-- החלף את your.email@example.com בכתובת המייל שלך -->
+          <a href="mailto:your.email@example.com" class="btn btn-email">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/>
+            </svg>
+            שליחת מייל
+          </a>
+
+          <!-- החלף את YOUR-LINKEDIN-USERNAME בשם המשתמש שלך בלינקדאין -->
+          <a href="https://www.linkedin.com/in/YOUR-LINKEDIN-USERNAME" target="_blank" rel="noopener noreferrer" class="btn btn-linkedin">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+            </svg>
+            LinkedIn
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section>
+      <h2>אודות</h2>
+      <p>
+        בעל תואר דוקטור בפיזיקה בהתמחות בננוטכנולוגיה, מרצה בכיר במכללת אפקה להנדסה ורכז הוראה באוניברסיטה הפתוחה.
+        עוסק בהוראה ובפיתוח קורסים המגשרים בין שכבת החומרה לשכבת התוכנה — משערים לוגיים ותכנות בשפת סף ועד לתכנון מעבדים מודרניים ומאיצי חומרה.
+      </p>
+    </section>
+
+    <section>
+      <h2>תחומי הוראה והתמחות</h2>
+      <div class="tags">
+        <span class="tag">תכנון לוגי ומערכות ספרתיות</span>
+        <span class="tag">שפת סף (RISC-V / MIPS)</span>
+        <span class="tag">מיקרו-ארכיטקטורה של מעבדים</span>
+        <span class="tag">צנרת עיבוד (Pipelining)</span>
+        <span class="tag">היררכיית זיכרון ומטמון</span>
+        <span class="tag">עיבוד מקבילי ומאיצי AI</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>עזרי הוראה וכלים לסטודנטים</h2>
+      <p>בדף זה יתרכזו עזרים אינטראקטיביים וסימולציות לשימוש בקורסים:</p>
+      <div class="resources-grid">
+        <a class="resource-card" href="#">
+          <h3>טבלת קודי ASCII</h3>
+          <span>טבלה אינטראקטיבית לתווים 0–127</span>
+        </a>
+        <a class="resource-card" href="#">
+          <h3>תרגול RISC-V</h3>
+          <span>מדריכים ועזרי סימולציה ל-RARS</span>
+        </a>
+      </div>
+    </section>
+
+    <footer>
+      © ד"ר רם בוסני · מתארח ב-GitHub Pages
+    </footer>
+  </div>
+</body>
+</html>
